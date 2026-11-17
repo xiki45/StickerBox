@@ -1,0 +1,40 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# Gradle / Kotlin 本地工具链缓存
+.gradle/
+.kotlin/
+build/
+**/build/
+.gradletasknamecache
+gradle-app.setting
+
+# 本机 SDK 路径
+local.properties
+
+# 编译产物
+*.apk
+*.aab
+*.apks
+*.apk.sha256
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 签名与密钥
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# 日志、崩溃与临时文件
+*.log
+*.hprof
+*.tmp
