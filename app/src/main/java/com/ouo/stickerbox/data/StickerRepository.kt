@@ -16,9 +16,10 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 
 class StickerRepository(context: Context) {
@@ -27,8 +28,39 @@ class StickerRepository(context: Context) {
     private val database = StickerDatabase(appContext)
     private val stickersDir = File(appContext.filesDir, "stickers").apply { mkdirs() }
 
+    /** 导入、删除、导出、孤儿扫描都会改/读文件，必须串行，避免扫描误删刚写入的文件。 */
+    private val fileMutex = Mutex()
+
     suspend fun loadSnapshot(): LibrarySnapshot = withContext(Dispatchers.IO) {
         database.readSnapshot(stickersDir)
+    }
+
+    /**
+     * 启动时调用一次：清理过期的导入临时文件，以及 DB 中已不存在的孤儿图片。
+     * 任何一步失败都只跳过清理，绝不影响正常打开图库。
+     */
+    suspend fun cleanOrphanFiles() = withContext(Dispatchers.IO) {
+        fileMutex.withLock {
+            runCatching {
+                // 启动时不可能有导入在跑，任何 .import-* 都是上次进程被杀留下的残骸。
+                stickersDir.listFiles { file ->
+                    file.isFile && ArchiveNames.isTempFile(file.name)
+                }?.forEach { runCatching { it.delete() } }
+            }
+            runCatching { cleanStaleTemps() }
+            runCatching {
+                val known = database.allFileNames()
+                stickersDir.listFiles()?.forEach { file ->
+                    if (file.isFile &&
+                        !ArchiveNames.isTempFile(file.name) &&
+                        file.name !in known
+                    ) {
+                        runCatching { file.delete() }
+                    }
+                }
+            }
+            Unit
+        }
     }
 
     suspend fun importUris(
@@ -36,47 +68,49 @@ class StickerRepository(context: Context) {
         categoryId: Long?,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): ImportResult = withContext(Dispatchers.IO) {
-        var imported = 0
-        var duplicates = 0
-        var unsupported = 0
-        var failed = 0
+        fileMutex.withLock {
+            var imported = 0
+            var duplicates = 0
+            var unsupported = 0
+            var failed = 0
 
-        uris.forEachIndexed { index, uri ->
-            val outcome = importUri(uri, categoryId)
-            when (outcome.outcome) {
-                ImportOutcome.ADDED -> imported++
-                ImportOutcome.DUPLICATE -> duplicates++
-                ImportOutcome.UNSUPPORTED -> unsupported++
-                ImportOutcome.FAILED -> failed++
+            uris.forEachIndexed { index, uri ->
+                val outcome = importUri(uri, categoryId)
+                when (outcome.outcome) {
+                    ImportOutcome.ADDED -> imported++
+                    ImportOutcome.DUPLICATE -> duplicates++
+                    ImportOutcome.UNSUPPORTED -> unsupported++
+                    ImportOutcome.FAILED -> failed++
+                }
+                onProgress(index + 1, uris.size)
             }
-            onProgress(index + 1, uris.size)
+            cleanStaleTemps()
+            ImportResult(imported, duplicates, unsupported, failed)
         }
-        cleanStaleTemps()
-        ImportResult(imported, duplicates, unsupported, failed)
     }
 
     suspend fun exportArchive(
         uri: Uri,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BackupExportResult = withContext(Dispatchers.IO) {
-        val snapshot = database.readSnapshot(stickersDir)
-        val exportItems = snapshot.stickers.mapNotNull { sticker ->
-            val file = File(sticker.filePath)
-            if (file.isFile) sticker to file else null
-        }
-        val entries = exportItems.mapIndexed { index, (sticker, file) ->
-            ExportEntry(
-                sticker = sticker,
-                file = file,
-                archiveName = "%04d.%s".format(Locale.ROOT, index + 1, extensionFor(sticker.mimeType)),
-            )
-        }
-        val manifest = buildManifest(snapshot, entries)
-        val output = appContext.contentResolver.openOutputStream(uri, "wt")
-            ?: throw StickerArchiveException("无法写入所选位置")
-        try {
+        fileMutex.withLock {
+            val snapshot = database.readSnapshot(stickersDir)
+            val exportItems = snapshot.stickers.mapNotNull { sticker ->
+                val file = File(sticker.filePath)
+                if (file.isFile) sticker to file else null
+            }
+            val entries = exportItems.mapIndexed { index, (sticker, file) ->
+                ExportEntry(
+                    sticker = sticker,
+                    file = file,
+                    archiveName = "%04d.%s".format(Locale.ROOT, index + 1, extensionFor(sticker.mimeType)),
+                )
+            }
+            val manifest = buildManifest(snapshot, entries)
+            val output = appContext.contentResolver.openOutputStream(uri, "wt")
+                ?: throw StickerArchiveException("无法写入所选位置")
             ZipOutputStream(BufferedOutputStream(output)).use { zip ->
-                zip.putNextEntry(ZipEntry(MANIFEST_NAME))
+                zip.putNextEntry(ZipEntry(ArchiveNames.MANIFEST_FILE))
                 zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
 
@@ -87,15 +121,13 @@ class StickerRepository(context: Context) {
                     onProgress(index + 1, entries.size)
                 }
             }
-        } catch (e: Exception) {
-            throw e
+            BackupExportResult(
+                stickers = entries.size,
+                categories = snapshot.categories.size,
+                tags = snapshot.tags.size,
+                skipped = snapshot.stickers.size - entries.size,
+            )
         }
-        BackupExportResult(
-            stickers = entries.size,
-            categories = snapshot.categories.size,
-            tags = snapshot.tags.size,
-            skipped = snapshot.stickers.size - entries.size,
-        )
     }
 
     suspend fun importArchive(
@@ -103,87 +135,120 @@ class StickerRepository(context: Context) {
         defaultCategoryId: Long?,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BackupImportResult = withContext(Dispatchers.IO) {
-        val input = appContext.contentResolver.openInputStream(uri)
-            ?: throw StickerArchiveException("无法读取所选 ZIP 文件")
+        fileMutex.withLock {
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: throw StickerArchiveException("无法读取所选 ZIP 文件")
 
-        var imported = 0
-        var duplicates = 0
-        var unsupported = 0
-        var failed = 0
-        var metadataRestored = 0
-        var categoriesCreated = 0
-        var tagsCreated = 0
-        var fileEntries = 0
-        var processedImages = 0
-        var totalHint = 0
-        var manifest: ParsedManifest? = null
+            var imported = 0
+            var duplicates = 0
+            var unsupported = 0
+            var failed = 0
+            var metadataRestored = 0
+            var categoriesCreated = 0
+            var tagsCreated = 0
+            var fileEntries = 0
+            var processedImages = 0
+            var totalHint = 0
+            var totalBytes = 0L
+            var manifest: ParsedManifest? = null
+            // 清单如果排在图片后面，先把「条目名 -> 已落库的贴纸」记下来，
+            // 等清单解析完再补一次元数据。这样第三方重打包改变条目顺序也不会静默丢标签。
+            val pendingMetadata = mutableMapOf<String, MutableList<PendingSticker>>()
 
-        try {
-            ZipInputStream(BufferedInputStream(input)).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    if (entry.isDirectory) {
+            try {
+                ZipInputStream(BufferedInputStream(input)).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (entry.isDirectory) {
+                            zip.closeEntry()
+                            continue
+                        }
+                        fileEntries++
+                        if (fileEntries > MAX_ARCHIVE_ENTRIES) {
+                            throw StickerArchiveException("ZIP 内文件过多，已停止导入")
+                        }
+                        val entryName = ArchiveNames.normalize(entry.name)
+                        if (entryName.isBlank() || ArchiveNames.isIgnored(entryName)) {
+                            zip.closeEntry()
+                            continue
+                        }
+
+                        if (ArchiveNames.isManifest(entryName)) {
+                            val raw = readEntryBytes(zip, MAX_MANIFEST_BYTES)
+                            val parsed = parseManifest(String(raw, Charsets.UTF_8))
+                            manifest = parsed
+                            categoriesCreated += parsed.categoriesCreated
+                            tagsCreated += parsed.tagsCreated
+                            totalHint = parsed.stickers.size
+                            onProgress(processedImages, totalHint)
+                            zip.closeEntry()
+                            continue
+                        }
+
+                        val metadata = manifest?.stickers?.get(entryName)
+                        val outcome = importEntry(zip, defaultCategoryId, metadata)
+                        totalBytes += outcome.byteCount
+                        if (totalBytes > MAX_ARCHIVE_TOTAL_BYTES) {
+                            throw StickerArchiveException("ZIP 内容过大，已停止导入")
+                        }
+                        when (outcome.outcome) {
+                            ImportOutcome.ADDED -> imported++
+                            ImportOutcome.DUPLICATE -> duplicates++
+                            ImportOutcome.UNSUPPORTED -> unsupported++
+                            ImportOutcome.FAILED -> failed++
+                        }
+                        if (outcome.metadataRestored) metadataRestored++
+                        if (metadata == null && outcome.stickerId != null) {
+                            pendingMetadata.getOrPut(entryName) { mutableListOf() }
+                                .add(PendingSticker(outcome.stickerId, outcome.outcome == ImportOutcome.DUPLICATE))
+                        }
+                        processedImages++
+                        onProgress(processedImages, totalHint)
                         zip.closeEntry()
-                        continue
                     }
-                    fileEntries++
-                    if (fileEntries > MAX_ARCHIVE_ENTRIES) {
-                        throw StickerArchiveException("ZIP 内文件过多，已停止导入")
-                    }
-                    val entryName = normalizeEntryName(entry.name)
-                    if (entryName.isBlank() || isIgnoredEntry(entryName)) {
-                        zip.closeEntry()
-                        continue
-                    }
-
-                    if (entryName.substringAfterLast('/') == MANIFEST_NAME) {
-                        val raw = readEntryBytes(zip, MAX_MANIFEST_BYTES)
-                        val parsed = parseManifest(String(raw, Charsets.UTF_8))
-                        manifest = parsed
-                        categoriesCreated += parsed.categoriesCreated
-                        tagsCreated += parsed.tagsCreated
-                        totalHint = parsed.stickers.size
-                        onProgress(0, totalHint)
-                        zip.closeEntry()
-                        continue
-                    }
-
-                    val metadata = manifest?.stickers?.get(entryName)
-                    val outcome = importEntry(zip, defaultCategoryId, metadata)
-                    when (outcome.outcome) {
-                        ImportOutcome.ADDED -> imported++
-                        ImportOutcome.DUPLICATE -> duplicates++
-                        ImportOutcome.UNSUPPORTED -> unsupported++
-                        ImportOutcome.FAILED -> failed++
-                    }
-                    if (outcome.metadataRestored) metadataRestored++
-                    processedImages++
-                    onProgress(processedImages, totalHint)
-                    zip.closeEntry()
                 }
-            }
-        } catch (e: StickerArchiveException) {
-            throw e
-        } catch (e: Exception) {
-            throw StickerArchiveException("ZIP 文件损坏或格式不支持", e)
-        } finally {
-            input.close()
-        }
 
-        cleanStaleTemps()
-        if (imported == 0 && duplicates == 0 && unsupported == 0 && failed == 0) {
-            throw StickerArchiveException("ZIP 中没有找到 JPEG、PNG 或 GIF 图片")
+                // 清单在图片之后：把后解析出的分类/标签补到之前导入的贴纸上。
+                manifest?.let { parsed ->
+                    pendingMetadata.forEach { (entryName, stickers) ->
+                        val metadata = parsed.stickers[entryName] ?: return@forEach
+                        stickers.forEach { pending ->
+                            val changed = if (pending.duplicate) {
+                                mergeMetadata(pending.stickerId, metadata)
+                            } else {
+                                // 后置清单：补分类/标签，同时把导入时用的“当前时间”
+                                // 改回清单里的原始创建时间。
+                                database.updateStickerCreatedAt(pending.stickerId, metadata.createdAt)
+                                applyMetadata(pending.stickerId, metadata)
+                                true
+                            }
+                            if (changed) metadataRestored++
+                        }
+                    }
+                }
+            } catch (e: StickerArchiveException) {
+                throw e
+            } catch (e: Exception) {
+                throw StickerArchiveException("ZIP 文件损坏或格式不支持", e)
+            } finally {
+                input.close()
+            }
+
+            cleanStaleTemps()
+            if (imported == 0 && duplicates == 0 && unsupported == 0 && failed == 0) {
+                throw StickerArchiveException("ZIP 中没有找到 JPEG、PNG 或 GIF 图片")
+            }
+            BackupImportResult(
+                imported = imported,
+                duplicates = duplicates,
+                unsupported = unsupported,
+                failed = failed,
+                categoriesCreated = categoriesCreated,
+                tagsCreated = tagsCreated,
+                metadataRestored = metadataRestored,
+                hadManifest = manifest != null,
+            )
         }
-        BackupImportResult(
-            imported = imported,
-            duplicates = duplicates,
-            unsupported = unsupported,
-            failed = failed,
-            categoriesCreated = categoriesCreated,
-            tagsCreated = tagsCreated,
-            metadataRestored = metadataRestored,
-            hadManifest = manifest != null,
-        )
     }
 
     suspend fun addCategory(name: String, color: Long): Long = withContext(Dispatchers.IO) {
@@ -226,12 +291,19 @@ class StickerRepository(context: Context) {
         database.addTags(stickerIds, tagIds)
     }
 
-    suspend fun deleteStickers(stickerIds: Set<Long>) = withContext(Dispatchers.IO) {
-        val fileNames = database.deleteStickers(stickerIds)
-        fileNames.forEach { name ->
-            runCatching { File(stickersDir, name).delete() }
+    suspend fun deleteStickers(stickerIds: Set<Long>): StickerDeleteResult = withContext(Dispatchers.IO) {
+        fileMutex.withLock {
+            val batch = database.deleteStickers(stickerIds)
+            var fileFailures = 0
+            batch.fileNames.forEach { name ->
+                val file = File(stickersDir, name)
+                if (file.exists()) {
+                    val deleted = runCatching { file.delete() }.getOrDefault(false)
+                    if (!deleted) fileFailures++
+                }
+            }
+            StickerDeleteResult(deleted = batch.deletedRows, fileFailures = fileFailures)
         }
-        fileNames.size
     }
 
     private fun importUri(uri: Uri, categoryId: Long?): EntryResult {
@@ -259,19 +331,26 @@ class StickerRepository(context: Context) {
             if (existingId != null) {
                 tempFile.delete()
                 val merged = mergeMetadata(existingId, metadata)
-                return EntryResult(ImportOutcome.DUPLICATE, merged)
+                return EntryResult(ImportOutcome.DUPLICATE, merged, existingId, result.byteCount)
             }
 
-            val format = sniffFormat(tempFile) ?: return EntryResult(ImportOutcome.UNSUPPORTED)
+            val format = sniffFormat(tempFile)
+                ?: return EntryResult(ImportOutcome.UNSUPPORTED, byteCount = result.byteCount)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return EntryResult(ImportOutcome.UNSUPPORTED)
+                return EntryResult(ImportOutcome.UNSUPPORTED, byteCount = result.byteCount)
             }
 
             val destination = File(stickersDir, "${UUID.randomUUID()}.${format.extension}")
             if (!tempFile.renameTo(destination)) {
-                tempFile.copyTo(destination, overwrite = false)
+                try {
+                    tempFile.copyTo(destination, overwrite = false)
+                } catch (e: Exception) {
+                    // 复制到一半失败时 finalFile 还没赋值，不能让半截文件留在目录里。
+                    destination.delete()
+                    throw e
+                }
                 tempFile.delete()
             }
             finalFile = destination
@@ -286,7 +365,7 @@ class StickerRepository(context: Context) {
                 createdAt = metadata?.createdAt ?: System.currentTimeMillis(),
             )
             val applied = applyMetadata(stickerId, metadata)
-            EntryResult(ImportOutcome.ADDED, applied)
+            EntryResult(ImportOutcome.ADDED, applied, stickerId, result.byteCount)
         } catch (e: TooLargeFileException) {
             EntryResult(ImportOutcome.UNSUPPORTED)
         } catch (e: Exception) {
@@ -305,8 +384,11 @@ class StickerRepository(context: Context) {
             changed = true
         }
         if (metadata.tagIds.isNotEmpty()) {
-            database.addTags(listOf(stickerId), metadata.tagIds)
-            changed = true
+            val missing = metadata.tagIds - database.tagIdsForSticker(stickerId)
+            if (missing.isNotEmpty()) {
+                database.addTags(listOf(stickerId), missing)
+                changed = true
+            }
         }
         return changed
     }
@@ -340,25 +422,12 @@ class StickerRepository(context: Context) {
     }
 
     private fun sniffFormat(file: File): ImageFormat? {
-        if (file.length() < 10L) return null
-        val header = ByteArray(12)
+        val totalBytes = file.length()
+        if (totalBytes < 10L) return null
+        val header = ByteArray(ImageFormatSniffer.HEADER_SIZE)
         val read = file.inputStream().use { it.read(header) }
-        if (read >= 3 && header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()) {
-            return ImageFormat("image/jpeg", "jpg")
-        }
-        val pngSignature = byteArrayOf(
-            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-        )
-        if (read >= 8 && pngSignature.indices.all { header[it] == pngSignature[it] }) {
-            return ImageFormat("image/png", "png")
-        }
-        if (read >= 6) {
-            val gifHeader = String(header, 0, 6, Charsets.US_ASCII)
-            if (gifHeader == "GIF87a" || gifHeader == "GIF89a") {
-                return ImageFormat("image/gif", "gif")
-            }
-        }
-        return null
+        if (read <= 0) return null
+        return ImageFormatSniffer.sniff(header.copyOf(read), totalBytes)
     }
 
     private fun buildManifest(snapshot: LibrarySnapshot, entries: List<ExportEntry>): JSONObject {
@@ -397,8 +466,8 @@ class StickerRepository(context: Context) {
             stickers.put(item)
         }
         return JSONObject()
-            .put("format", MANIFEST_FORMAT)
-            .put("version", MANIFEST_VERSION)
+            .put("format", BackupManifestParser.FORMAT)
+            .put("version", BackupManifestParser.VERSION)
             .put("app", "表情坞")
             .put("exportedAt", System.currentTimeMillis())
             .put("categories", categories)
@@ -406,29 +475,21 @@ class StickerRepository(context: Context) {
             .put("stickers", stickers)
     }
 
+    /**
+     * 纯解析交给 [BackupManifestParser]；这里只负责把清单里的名字落成数据库 id，
+     * 以及按旧行为统计新建了多少分类/标签。
+     */
     private fun parseManifest(raw: String): ParsedManifest {
-        val root = try {
-            JSONObject(raw)
-        } catch (e: JSONException) {
-            throw StickerArchiveException("备份清单已损坏")
-        }
-        if (root.optString("format") != MANIFEST_FORMAT) {
-            throw StickerArchiveException("不是表情坞备份清单")
-        }
-        if (root.optInt("version", 0) > MANIFEST_VERSION) {
-            throw StickerArchiveException("备份版本过新，请先升级表情坞")
-        }
+        val parsed = BackupManifestParser.parse(raw)
 
         val categoryIds = mutableMapOf<String, Long>()
         var categoriesCreated = 0
-        val categoryArray = root.optJSONArray("categories") ?: JSONArray()
-        for (i in 0 until categoryArray.length()) {
-            val item = categoryArray.optJSONObject(i) ?: continue
-            val name = cleanCategoryName(item.optString("name")) ?: continue
+        parsed.categories.forEach { category ->
+            val name = cleanCategoryName(category.name) ?: return@forEach
             val (id, created) = database.findOrCreateCategory(
                 name = name,
-                color = item.optLong("color", DEFAULT_ACCENT),
-                createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                color = category.color,
+                createdAt = category.createdAt,
             )
             categoryIds[name.lowercase(Locale.ROOT)] = id
             if (created) categoriesCreated++
@@ -436,27 +497,20 @@ class StickerRepository(context: Context) {
 
         val tagIds = mutableMapOf<String, Long>()
         var tagsCreated = 0
-        val tagArray = root.optJSONArray("tags") ?: JSONArray()
-        for (i in 0 until tagArray.length()) {
-            val item = tagArray.optJSONObject(i) ?: continue
-            val name = cleanTagName(item.optString("name")) ?: continue
+        parsed.tags.forEach { tag ->
+            val name = cleanTagName(tag.name) ?: return@forEach
             val (id, created) = database.findOrCreateTag(
                 name = name,
-                color = item.optLong("color", DEFAULT_ACCENT),
-                createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                color = tag.color,
+                createdAt = tag.createdAt,
             )
             tagIds[name.lowercase(Locale.ROOT)] = id
             if (created) tagsCreated++
         }
 
         val stickerMetadata = mutableMapOf<String, ImportMetadata>()
-        val stickerArray = root.optJSONArray("stickers") ?: JSONArray()
-        for (i in 0 until stickerArray.length()) {
-            val item = stickerArray.optJSONObject(i) ?: continue
-            val file = normalizeEntryName(item.optString("file"))
-            if (file.isBlank()) continue
-
-            val categoryName = cleanCategoryName(item.optString("category"))
+        parsed.stickers.forEach { (file, item) ->
+            val categoryName = item.categoryName?.let(::cleanCategoryName)
             var categoryId: Long? = null
             if (categoryName != null) {
                 categoryId = categoryIds[categoryName.lowercase(Locale.ROOT)]
@@ -473,9 +527,8 @@ class StickerRepository(context: Context) {
             }
 
             val resolvedTags = mutableSetOf<Long>()
-            val itemTags = item.optJSONArray("tags") ?: JSONArray()
-            for (j in 0 until itemTags.length()) {
-                val tagName = cleanTagName(itemTags.optString(j)) ?: continue
+            item.tagNames.forEach { rawTagName ->
+                val tagName = cleanTagName(rawTagName) ?: return@forEach
                 var tagId = tagIds[tagName.lowercase(Locale.ROOT)]
                 if (tagId == null) {
                     val (id, created) = database.findOrCreateTag(
@@ -493,7 +546,7 @@ class StickerRepository(context: Context) {
             stickerMetadata[file] = ImportMetadata(
                 categoryId = categoryId,
                 tagIds = resolvedTags,
-                createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                createdAt = item.createdAt,
             )
         }
 
@@ -518,16 +571,6 @@ class StickerRepository(context: Context) {
         return output.toByteArray()
     }
 
-    private fun normalizeEntryName(name: String): String =
-        name.replace('\\', '/').removePrefix("./").trimStart('/')
-
-    private fun isIgnoredEntry(name: String): Boolean {
-        val base = name.substringAfterLast('/')
-        return name.startsWith("__MACOSX/") ||
-            base.startsWith("._") ||
-            base in IGNORED_FILE_NAMES
-    }
-
     private fun cleanCategoryName(raw: String?): String? {
         val name = raw?.trim().orEmpty()
         return name.takeIf { it.isNotEmpty() && it.length <= 24 }
@@ -547,14 +590,13 @@ class StickerRepository(context: Context) {
     private fun cleanStaleTemps() {
         val cutoff = System.currentTimeMillis() - TEMP_MAX_AGE_MS
         stickersDir.listFiles { file ->
-            file.name.startsWith(".import-") && file.lastModified() < cutoff
+            file.isFile && ArchiveNames.isTempFile(file.name) && file.lastModified() < cutoff
         }?.forEach { runCatching { it.delete() } }
     }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private data class CopyResult(val byteCount: Long, val hash: String)
-    private data class ImageFormat(val mimeType: String, val extension: String)
     private data class ExportEntry(val sticker: Sticker, val file: File, val archiveName: String)
     private data class ImportMetadata(
         val categoryId: Long?,
@@ -566,29 +608,23 @@ class StickerRepository(context: Context) {
         val categoriesCreated: Int,
         val tagsCreated: Int,
     )
+    private data class PendingSticker(val stickerId: Long, val duplicate: Boolean)
     private data class EntryResult(
         val outcome: ImportOutcome,
         val metadataRestored: Boolean = false,
+        val stickerId: Long? = null,
+        val byteCount: Long = 0L,
     )
     private enum class ImportOutcome { ADDED, DUPLICATE, UNSUPPORTED, FAILED }
     private class TooLargeFileException : IOException()
 
     companion object {
         private const val MAX_FILE_BYTES = 80L * 1024L * 1024L
+        private const val MAX_ARCHIVE_TOTAL_BYTES = 1024L * 1024L * 1024L
         private const val TEMP_MAX_AGE_MS = 60L * 60L * 1000L
         private const val MAX_ARCHIVE_ENTRIES = 5000
         private const val MAX_MANIFEST_BYTES = 8 * 1024 * 1024
-        private const val MANIFEST_NAME = "stickerbox-backup.json"
-        private const val MANIFEST_FORMAT = "stickerbox-backup"
-        private const val MANIFEST_VERSION = 1
         private const val DEFAULT_ACCENT = 0xFFFF6B4AL
-        private val IGNORED_FILE_NAMES = setOf(
-            ".DS_Store",
-            "Thumbs.db",
-            "desktop.ini",
-            "README.txt",
-            "readme.txt",
-        )
     }
 }
 

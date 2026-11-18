@@ -149,8 +149,7 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
                 if (state.viewerSticker == null) {
                     if (state.tab == AppTab.LIBRARY && state.selectionMode) {
                         SelectionActionBar(
-                            allSelected = state.visibleStickers.isNotEmpty() &&
-                                state.selectedIds.containsAll(state.visibleStickers.map { it.id }),
+                            allSelected = state.allVisibleSelected,
                             onToggleAll = viewModel::toggleSelectAllVisible,
                             onAssignCategory = { showBatchCategorySheet = true },
                             onAddTags = { showBatchTagSheet = true },

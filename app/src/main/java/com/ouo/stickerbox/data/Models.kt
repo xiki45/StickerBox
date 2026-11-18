@@ -31,7 +31,6 @@ data class Sticker(
     val createdAt: Long,
 ) {
     val isGif: Boolean get() = mimeType.equals("image/gif", ignoreCase = true)
-    val isAnimated: Boolean get() = isGif
 }
 
 data class LibrarySnapshot(
@@ -45,6 +44,16 @@ data class ImportResult(
     val duplicates: Int = 0,
     val unsupported: Int = 0,
     val failed: Int = 0,
+)
+
+data class StickerDeleteResult(
+    val deleted: Int = 0,
+    val fileFailures: Int = 0,
+)
+
+data class StickerDeleteBatch(
+    val fileNames: List<String> = emptyList(),
+    val deletedRows: Int = 0,
 )
 
 data class BackupExportResult(

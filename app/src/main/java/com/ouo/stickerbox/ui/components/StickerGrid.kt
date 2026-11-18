@@ -1,5 +1,6 @@
 package com.ouo.stickerbox.ui.components
 
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -35,14 +36,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -54,6 +60,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.vectordrawable.graphics.drawable.Animatable2Compat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ouo.stickerbox.data.Category
@@ -81,6 +91,7 @@ fun StickerCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    animateGif: Boolean = true,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -116,7 +127,7 @@ fun StickerCard(
                 ),
         ) {
             CheckerPattern(Modifier.fillMaxSize())
-            AsyncImage(
+            PausableGifImage(
                 model = ImageRequest.Builder(context)
                     .data(File(sticker.filePath))
                     .crossfade(160)
@@ -126,6 +137,7 @@ fun StickerCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(5.dp),
+                play = animateGif,
             )
             Box(
                 modifier = Modifier
@@ -156,6 +168,58 @@ fun StickerCard(
                         .align(Alignment.TopEnd)
                         .padding(7.dp),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Coil 2 没有“暂停 GIF”的请求参数，只能在拿到 drawable 后手动 start/stop。
+ * 这里同时处理 API 28+ 的 AnimatedImageDrawable（被 ScaleDrawable 包一层）
+ * 和旧版的 MovieDrawable（Animatable2Compat）。
+ *
+ * [play] 为 false，或 App 不在前台时暂停动画；滚动时由调用方传 false。
+ */
+@Composable
+fun PausableGifImage(
+    model: Any?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+    filterQuality: FilterQuality = FilterQuality.Low,
+    play: Boolean = true,
+) {
+    var drawable by remember { mutableStateOf<Drawable?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    val shouldPlay = play && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+
+    AsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        filterQuality = filterQuality,
+        modifier = modifier,
+        onSuccess = { state -> drawable = state.result.drawable },
+    )
+
+    LaunchedEffect(drawable, shouldPlay) {
+        val target = drawable ?: return@LaunchedEffect
+        when (target) {
+            is android.graphics.drawable.Animatable -> {
+                if (shouldPlay) target.start() else target.stop()
+            }
+            is Animatable2Compat -> {
+                if (shouldPlay) target.start() else target.stop()
+            }
+        }
+    }
+
+    DisposableEffect(drawable) {
+        onDispose {
+            when (val target = drawable) {
+                is android.graphics.drawable.Animatable -> target.stop()
+                is Animatable2Compat -> target.stop()
             }
         }
     }
@@ -426,7 +490,7 @@ fun CategoryMosaic(
 @Composable
 private fun MosaicImage(sticker: Sticker, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    AsyncImage(
+    PausableGifImage(
         model = ImageRequest.Builder(context)
             .data(File(sticker.filePath))
             .crossfade(120)
@@ -437,6 +501,7 @@ private fun MosaicImage(sticker: Sticker, modifier: Modifier = Modifier) {
             .padding(1.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(Sand),
+        play = false,
     )
 }
 

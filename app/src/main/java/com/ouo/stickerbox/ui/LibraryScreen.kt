@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -105,10 +106,8 @@ fun LibraryScreen(
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
-    val visibleIds = remember(state.visibleStickers) { state.visibleStickers.map { it.id }.toSet() }
-    val allSelected = visibleIds.isNotEmpty() && state.selectedIds.containsAll(visibleIds)
     val selectedTags = state.tags.filter { it.id in state.tagFilters }
-    val uncategorizedCount = remember(state.stickers) { state.stickers.count { it.categoryId == null } }
+    val uncategorizedCount = state.uncategorizedCount
 
     LaunchedEffect(state.stickers.firstOrNull()?.id) {
         if (state.stickers.isNotEmpty()) gridState.scrollToItem(0)
@@ -129,7 +128,7 @@ fun LibraryScreen(
         if (state.selectionMode) {
             SelectionHeader(
                 selectedCount = state.selectedIds.size,
-                allSelected = allSelected,
+                allSelected = state.allVisibleSelected,
                 onClose = onClearSelection,
                 onToggleSelectAll = onToggleSelectAll,
             )
@@ -255,6 +254,7 @@ fun LibraryScreen(
                             sticker = sticker,
                             selecting = state.selectionMode,
                             selected = sticker.id in state.selectedIds,
+                            animateGif = !gridState.isScrollInProgress,
                             onClick = {
                                 if (state.selectionMode) {
                                     onToggleSelection(sticker.id)
@@ -302,6 +302,7 @@ private fun LibraryHeader(
     onImportArchive: () -> Unit,
 ) {
     var showBackupMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -340,7 +341,7 @@ private fun LibraryHeader(
                 border = BorderStroke(1.dp, Line.copy(alpha = 0.9f)),
             ) {
                 Text(
-                    text = formatSize(androidx.compose.ui.platform.LocalContext.current, state.totalBytes),
+                    text = formatSize(context, state.totalBytes),
                     style = MaterialTheme.typography.labelMedium,
                     color = InkSoft,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

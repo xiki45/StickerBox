@@ -69,71 +69,87 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         db.execSQL("CREATE INDEX idx_sticker_tags_tag ON sticker_tags(tag_id)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-
-    fun readSnapshot(stickersDir: File): LibrarySnapshot {
-        val tagsBySticker = mutableMapOf<Long, MutableList<Tag>>()
-        readableDatabase.rawQuery(
-            """
-            SELECT st.sticker_id, t.id, t.name, t.color, t.created_at
-            FROM sticker_tags st
-            INNER JOIN tags t ON t.id = st.tag_id
-            ORDER BY t.created_at ASC, t.id ASC
-            """.trimIndent(),
-            null,
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                val stickerId = cursor.getLong(0)
-                val tag = Tag(
-                    id = cursor.getLong(1),
-                    name = cursor.getString(2),
-                    color = cursor.getLong(3),
-                    createdAt = cursor.getLong(4),
-                )
-                tagsBySticker.getOrPut(stickerId) { mutableListOf() }.add(tag)
-            }
-        }
-
-        val stickers = mutableListOf<Sticker>()
-        readableDatabase.rawQuery(
-            """
-            SELECT s.id, s.file_name, s.content_hash, s.mime_type, s.width, s.height,
-                   s.size_bytes, s.category_id, c.name, s.created_at
-            FROM stickers s
-            LEFT JOIN categories c ON c.id = s.category_id
-            ORDER BY s.created_at DESC, s.id DESC
-            """.trimIndent(),
-            null,
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                val fileName = cursor.getString(1)
-                stickers += Sticker(
-                    id = cursor.getLong(0),
-                    fileName = fileName,
-                    filePath = File(stickersDir, fileName).absolutePath,
-                    mimeType = cursor.getString(3),
-                    width = cursor.getInt(4),
-                    height = cursor.getInt(5),
-                    sizeBytes = cursor.getLong(6),
-                    contentHash = cursor.getString(2),
-                    categoryId = if (cursor.isNull(7)) null else cursor.getLong(7),
-                    categoryName = if (cursor.isNull(8)) null else cursor.getString(8),
-                    tags = tagsBySticker[cursor.getLong(0)]?.toList() ?: emptyList(),
-                    createdAt = cursor.getLong(9),
-                )
-            }
-        }
-
-        return LibrarySnapshot(
-            stickers = stickers,
-            categories = readCategories(),
-            tags = readTags(),
-        )
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // 当前只有 v1。以后每次提升 DATABASE_VERSION，都必须在这里按 oldVersion
+        // 逐级写迁移；不能指望 onCreate 再执行一遍，否则老用户会缺表/缺列。
+        // 新增迁移时同时补一个升级路径测试（vN -> vN+1）。
     }
 
-    fun readCategories(): List<Category> {
+    fun readSnapshot(stickersDir: File): LibrarySnapshot {
+        val db = readableDatabase
+        // 四条查询必须处在同一个事务里，否则并发写入时可能读到
+        // “贴纸行在、标签行不在”这类半新半旧的快照。
+        db.beginTransaction()
+        try {
+            val tagsBySticker = mutableMapOf<Long, MutableList<Tag>>()
+            db.rawQuery(
+                """
+                SELECT st.sticker_id, t.id, t.name, t.color, t.created_at
+                FROM sticker_tags st
+                INNER JOIN tags t ON t.id = st.tag_id
+                ORDER BY t.created_at ASC, t.id ASC
+                """.trimIndent(),
+                null,
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val stickerId = cursor.getLong(0)
+                    val tag = Tag(
+                        id = cursor.getLong(1),
+                        name = cursor.getString(2),
+                        color = cursor.getLong(3),
+                        createdAt = cursor.getLong(4),
+                    )
+                    tagsBySticker.getOrPut(stickerId) { mutableListOf() }.add(tag)
+                }
+            }
+
+            val stickers = mutableListOf<Sticker>()
+            db.rawQuery(
+                """
+                SELECT s.id, s.file_name, s.content_hash, s.mime_type, s.width, s.height,
+                       s.size_bytes, s.category_id, c.name, s.created_at
+                FROM stickers s
+                LEFT JOIN categories c ON c.id = s.category_id
+                ORDER BY s.created_at DESC, s.id DESC
+                """.trimIndent(),
+                null,
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val fileName = cursor.getString(1)
+                    stickers += Sticker(
+                        id = cursor.getLong(0),
+                        fileName = fileName,
+                        filePath = File(stickersDir, fileName).absolutePath,
+                        mimeType = cursor.getString(3),
+                        width = cursor.getInt(4),
+                        height = cursor.getInt(5),
+                        sizeBytes = cursor.getLong(6),
+                        contentHash = cursor.getString(2),
+                        categoryId = if (cursor.isNull(7)) null else cursor.getLong(7),
+                        categoryName = if (cursor.isNull(8)) null else cursor.getString(8),
+                        tags = tagsBySticker[cursor.getLong(0)]?.toList() ?: emptyList(),
+                        createdAt = cursor.getLong(9),
+                    )
+                }
+            }
+
+            val snapshot = LibrarySnapshot(
+                stickers = stickers,
+                categories = readCategories(db),
+                tags = readTags(db),
+            )
+            db.setTransactionSuccessful()
+            return snapshot
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun readCategories(): List<Category> = readCategories(readableDatabase)
+
+    private fun readCategories(db: SQLiteDatabase): List<Category> {
         val result = mutableListOf<Category>()
-        readableDatabase.rawQuery(
+        db.rawQuery(
             "SELECT id, name, color, created_at FROM categories ORDER BY created_at ASC, id ASC",
             null,
         ).use { cursor ->
@@ -149,9 +165,11 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         return result
     }
 
-    fun readTags(): List<Tag> {
+    fun readTags(): List<Tag> = readTags(readableDatabase)
+
+    private fun readTags(db: SQLiteDatabase): List<Tag> {
         val result = mutableListOf<Tag>()
-        readableDatabase.rawQuery(
+        db.rawQuery(
             "SELECT id, name, color, created_at FROM tags ORDER BY created_at ASC, id ASC",
             null,
         ).use { cursor ->
@@ -163,6 +181,14 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
                     createdAt = cursor.getLong(3),
                 )
             }
+        }
+        return result
+    }
+
+    fun allFileNames(): Set<String> {
+        val result = mutableSetOf<String>()
+        readableDatabase.rawQuery("SELECT file_name FROM stickers", null).use { cursor ->
+            while (cursor.moveToNext()) result += cursor.getString(0)
         }
         return result
     }
@@ -294,6 +320,17 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    fun tagIdsForSticker(stickerId: Long): Set<Long> {
+        val result = mutableSetOf<Long>()
+        readableDatabase.rawQuery(
+            "SELECT tag_id FROM sticker_tags WHERE sticker_id = ?",
+            arrayOf(stickerId.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) result += cursor.getLong(0)
+        }
+        return result
+    }
+
     fun insertSticker(
         fileName: String,
         contentHash: String,
@@ -322,16 +359,32 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         val values = ContentValues().apply {
             if (categoryId == null) putNull("category_id") else put("category_id", categoryId)
         }
-        writableDatabase.update(
-            "stickers",
-            values,
-            "id IN (${placeholders(stickerIds.size)})",
-            stickerIds.map(Long::toString).toTypedArray(),
-        )
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            // SQLite 3.32 之前绑定变量上限是 999；分批更新，避免全选上千张时
+            // 直接抛 "too many SQL variables"。
+            stickerIds.map(Long::toString).chunked(SQLITE_MAX_VARIABLES).forEach { chunk ->
+                db.update(
+                    "stickers",
+                    values,
+                    "id IN (${placeholders(chunk.size)})",
+                    chunk.toTypedArray(),
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun updateStickerCategory(stickerId: Long, categoryId: Long?) {
         setCategory(listOf(stickerId), categoryId)
+    }
+
+    fun updateStickerCreatedAt(stickerId: Long, createdAt: Long) {
+        val values = ContentValues().apply { put("created_at", createdAt) }
+        writableDatabase.update("stickers", values, "id = ?", arrayOf(stickerId.toString()))
     }
 
     fun addTags(stickerIds: Collection<Long>, tagIds: Collection<Long>) {
@@ -375,22 +428,26 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         }
     }
 
-    fun deleteStickers(stickerIds: Collection<Long>): List<String> {
-        if (stickerIds.isEmpty()) return emptyList()
-        val args = stickerIds.map(Long::toString).toTypedArray()
+    fun deleteStickers(stickerIds: Collection<Long>): StickerDeleteBatch {
+        if (stickerIds.isEmpty()) return StickerDeleteBatch()
+        val db = writableDatabase
         val files = mutableListOf<String>()
-        readableDatabase.rawQuery(
-            "SELECT file_name FROM stickers WHERE id IN (${placeholders(stickerIds.size)})",
-            args,
-        ).use { cursor ->
-            while (cursor.moveToNext()) files += cursor.getString(0)
+        var deletedRows = 0
+        db.beginTransaction()
+        try {
+            stickerIds.map(Long::toString).chunked(SQLITE_MAX_VARIABLES).forEach { chunk ->
+                val args = chunk.toTypedArray()
+                val inClause = "id IN (${placeholders(chunk.size)})"
+                db.rawQuery("SELECT file_name FROM stickers WHERE $inClause", args).use { cursor ->
+                    while (cursor.moveToNext()) files += cursor.getString(0)
+                }
+                deletedRows += db.delete("stickers", inClause, args)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        writableDatabase.delete(
-            "stickers",
-            "id IN (${placeholders(stickerIds.size)})",
-            args,
-        )
-        return files
+        return StickerDeleteBatch(fileNames = files, deletedRows = deletedRows)
     }
 
     private fun placeholders(count: Int): String = List(count) { "?" }.joinToString(",")
@@ -398,5 +455,8 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
     companion object {
         private const val DATABASE_NAME = "sticker_box.db"
         private const val DATABASE_VERSION = 1
+
+        /** 留出余量，低于 SQLite 旧版本 999 个绑定变量的上限。 */
+        private const val SQLITE_MAX_VARIABLES = 900
     }
 }

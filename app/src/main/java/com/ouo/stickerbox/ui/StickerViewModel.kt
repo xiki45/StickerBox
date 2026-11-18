@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class AppTab { LIBRARY, CATEGORIES, TAGS }
 
@@ -54,33 +56,48 @@ data class UiState(
     val archiveProgress: ArchiveProgress? = null,
     val message: UserMessage? = null,
 ) {
-    val visibleStickers: List<Sticker>
-        get() {
-            val normalizedQuery = query.trim()
-            return stickers.filter { sticker ->
-                val categoryMatches = when (categoryFilter) {
-                    null -> true
-                    FILTER_UNCATEGORIZED -> sticker.categoryId == null
-                    else -> sticker.categoryId == categoryFilter
-                }
-                val tagsMatch = tagFilters.isEmpty() || tagFilters.all { id ->
-                    sticker.tags.any { it.id == id }
-                }
-                val queryMatches = normalizedQuery.isBlank() ||
-                    sticker.tags.any { it.name.contains(normalizedQuery, ignoreCase = true) } ||
-                    sticker.categoryName?.contains(normalizedQuery, ignoreCase = true) == true
-                categoryMatches && tagsMatch && (!gifOnly || sticker.isGif) && queryMatches
+    /**
+     * UiState 是不可变的；用 lazy 按状态实例缓存过滤结果。
+     * 同一个 state 在一次重组里被 LibraryScreen / SelectionActionBar 多次读取时，
+     * 只做一次全量过滤，而不是每次访问都重新 filter 一遍。
+     */
+    val visibleStickers: List<Sticker> by lazy {
+        val normalizedQuery = query.trim()
+        stickers.filter { sticker ->
+            val categoryMatches = when (categoryFilter) {
+                null -> true
+                FILTER_UNCATEGORIZED -> sticker.categoryId == null
+                else -> sticker.categoryId == categoryFilter
             }
+            val tagsMatch = tagFilters.isEmpty() || tagFilters.all { id ->
+                sticker.tags.any { it.id == id }
+            }
+            val queryMatches = normalizedQuery.isBlank() ||
+                sticker.tags.any { it.name.contains(normalizedQuery, ignoreCase = true) } ||
+                sticker.categoryName?.contains(normalizedQuery, ignoreCase = true) == true
+            categoryMatches && tagsMatch && (!gifOnly || sticker.isGif) && queryMatches
         }
+    }
 
-    val viewerSticker: Sticker?
-        get() = viewerStickerId?.let { id -> stickers.firstOrNull { it.id == id } }
+    val visibleStickerIds: Set<Long> by lazy {
+        visibleStickers.mapTo(LinkedHashSet(visibleStickers.size)) { it.id }
+    }
+
+    val allVisibleSelected: Boolean by lazy {
+        visibleStickerIds.isNotEmpty() && selectedIds.containsAll(visibleStickerIds)
+    }
+
+    val viewerSticker: Sticker? by lazy {
+        viewerStickerId?.let { id -> stickers.firstOrNull { it.id == id } }
+    }
 
     val activeFilterCount: Int
         get() = (if (categoryFilter != null) 1 else 0) +
             tagFilters.size + (if (gifOnly) 1 else 0)
 
-    val totalBytes: Long get() = stickers.sumOf { it.sizeBytes }
+    val totalBytes: Long by lazy { stickers.sumOf { it.sizeBytes } }
+
+    val uncategorizedCount: Int by lazy { stickers.count { it.categoryId == null } }
 
     val archiveBusy: Boolean get() = archiveProgress != null
 }
@@ -91,15 +108,26 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
+    /** 串行化「读快照 + 写 UI」，避免两个并发刷新后完成的旧快照覆盖新状态。 */
+    private val snapshotMutex = Mutex()
+
     init {
-        refresh()
+        viewModelScope.launch {
+            runCatching { repository.cleanOrphanFiles() }
+            runCatching { refreshNow() }
+                .onFailure {
+                    _ui.update {
+                        it.copy(
+                            loading = false,
+                            message = UserMessage(System.nanoTime(), "读取表情库失败", isError = true),
+                        )
+                    }
+                }
+        }
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            val snapshot = repository.loadSnapshot()
-            applySnapshot(snapshot)
-        }
+        viewModelScope.launch { refreshNow() }
     }
 
     fun setTab(tab: AppTab) {
@@ -194,9 +222,12 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
 
     fun toggleSelectAllVisible() {
         _ui.update { state ->
-            val visibleIds = state.visibleStickers.map { it.id }.toSet()
-            val allSelected = visibleIds.isNotEmpty() && state.selectedIds.containsAll(visibleIds)
-            val next = if (allSelected) state.selectedIds - visibleIds else state.selectedIds + visibleIds
+            val visibleIds = state.visibleStickerIds
+            val next = if (state.allVisibleSelected) {
+                state.selectedIds - visibleIds
+            } else {
+                state.selectedIds + visibleIds
+            }
             state.copy(selectionMode = next.isNotEmpty(), selectedIds = next)
         }
     }
@@ -221,12 +252,11 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
                 val result = repository.importUris(uris, targetCategory) { done, total ->
                     _ui.update { it.copy(importProgress = ImportProgress(done, total)) }
                 }
-                val snapshot = repository.loadSnapshot()
+                refreshNow()
                 val categoryName = targetCategory?.let { id ->
                     _ui.value.categories.firstOrNull { it.id == id }?.name
                 }
                 val text = importSummary(result, categoryName)
-                applySnapshot(snapshot)
                 _ui.update {
                     it.copy(
                         importing = false,
@@ -318,13 +348,9 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
                         )
                     }
                 }
-                val snapshot = repository.loadSnapshot()
+                refreshNow()
                 _ui.update {
                     it.copy(
-                        loading = false,
-                        stickers = snapshot.stickers,
-                        categories = snapshot.categories,
-                        tags = snapshot.tags,
                         query = "",
                         categoryFilter = null,
                         tagFilters = emptySet(),
@@ -501,9 +527,17 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
         _ui.update { it.copy(selectionMode = false, selectedIds = emptySet()) }
         viewModelScope.launch {
             try {
-                val count = repository.deleteStickers(ids)
+                val result = repository.deleteStickers(ids)
                 refreshNow()
-                showMessage("已删除 $count 张表情")
+                val suffix = if (result.fileFailures > 0) {
+                    "，${result.fileFailures} 个文件未能清理"
+                } else {
+                    ""
+                }
+                showMessage(
+                    "已删除 ${result.deleted} 张表情$suffix",
+                    isError = result.fileFailures > 0,
+                )
             } catch (e: Exception) {
                 showMessage("删除失败", isError = true)
             }
@@ -515,9 +549,17 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
         _ui.update { it.copy(viewerStickerId = null) }
         viewModelScope.launch {
             try {
-                repository.deleteStickers(setOf(stickerId))
+                val result = repository.deleteStickers(setOf(stickerId))
                 refreshNow()
-                showMessage("已删除 1 张表情")
+                val suffix = if (result.fileFailures > 0) {
+                    "，${result.fileFailures} 个文件未能清理"
+                } else {
+                    ""
+                }
+                showMessage(
+                    "已删除 ${result.deleted} 张表情$suffix",
+                    isError = result.fileFailures > 0,
+                )
             } catch (e: Exception) {
                 showMessage("删除失败", isError = true)
             }
@@ -541,18 +583,21 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun refreshNow() {
-        applySnapshot(repository.loadSnapshot())
-        _ui.update { state ->
-            val validStickerIds = state.stickers.map { it.id }.toSet()
-            val validTagIds = state.tags.map { it.id }.toSet()
-            state.copy(
-                selectedIds = state.selectedIds.intersect(validStickerIds),
-                tagFilters = state.tagFilters.intersect(validTagIds),
-                categoryFilter = state.categoryFilter?.takeIf { filter ->
-                    filter == FILTER_UNCATEGORIZED || state.categories.any { it.id == filter }
-                },
-                viewerStickerId = state.viewerStickerId?.takeIf { it in validStickerIds },
-            )
+        snapshotMutex.withLock {
+            val snapshot = repository.loadSnapshot()
+            applySnapshot(snapshot)
+            _ui.update { state ->
+                val validStickerIds = state.stickers.mapTo(HashSet(state.stickers.size)) { it.id }
+                val validTagIds = state.tags.mapTo(HashSet(state.tags.size)) { it.id }
+                state.copy(
+                    selectedIds = state.selectedIds.intersect(validStickerIds),
+                    tagFilters = state.tagFilters.intersect(validTagIds),
+                    categoryFilter = state.categoryFilter?.takeIf { filter ->
+                        filter == FILTER_UNCATEGORIZED || state.categories.any { it.id == filter }
+                    },
+                    viewerStickerId = state.viewerStickerId?.takeIf { it in validStickerIds },
+                )
+            }
         }
     }
 
@@ -586,6 +631,7 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
         if (result.metadataRestored > 0) parts += "补全 ${result.metadataRestored} 张的分类标签"
         if (result.unsupported > 0) parts += "跳过 ${result.unsupported} 个不支持的文件"
         if (result.failed > 0) parts += "失败 ${result.failed} 张"
+        if (!result.hadManifest) parts += "未发现备份清单，按普通图片导入"
         return if (parts.isEmpty()) "导入完成" else parts.joinToString("，")
     }
 

@@ -60,13 +60,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ouo.stickerbox.data.Category
 import com.ouo.stickerbox.data.Sticker
 import com.ouo.stickerbox.data.Tag
 import com.ouo.stickerbox.ui.components.CategoryPickerSheet
 import com.ouo.stickerbox.ui.components.ConfirmDeleteDialog
+import com.ouo.stickerbox.ui.components.PausableGifImage
 import com.ouo.stickerbox.ui.components.TagPickerSheet
 import com.ouo.stickerbox.ui.theme.ViewerBackground
 import com.ouo.stickerbox.ui.theme.ViewerMuted
@@ -183,7 +183,7 @@ fun StickerViewer(
                     .onSizeChanged { containerSize = it },
                 contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
+                PausableGifImage(
                     model = ImageRequest.Builder(context)
                         .data(File(sticker.filePath))
                         .crossfade(150)

@@ -5,7 +5,6 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
-import coil.disk.DiskCache
 import coil.memory.MemoryCache
 
 class StickerBoxApp : android.app.Application(), ImageLoaderFactory {
@@ -25,13 +24,7 @@ class StickerBoxApp : android.app.Application(), ImageLoaderFactory {
                     .maxSizePercent(0.2)
                     .build()
             }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(96L * 1024L * 1024L)
-                    .build()
-            }
-            .respectCacheHeaders(false)
+            // 所有图片都是本地 File，Coil 的 DiskCache 只服务 HTTP，配置了也不会写。
             .build()
     }
 }
