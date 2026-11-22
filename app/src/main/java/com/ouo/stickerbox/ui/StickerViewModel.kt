@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ouo.stickerbox.data.Category
 import com.ouo.stickerbox.data.FILTER_UNCATEGORIZED
+import com.ouo.stickerbox.data.GallerySaveResult
+import com.ouo.stickerbox.data.GallerySaver
 import com.ouo.stickerbox.data.ImportResult
 import com.ouo.stickerbox.data.LibrarySnapshot
 import com.ouo.stickerbox.data.Sticker
@@ -566,6 +568,47 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * 保存到系统相册。界面沿用 [ArchiveProgress] 的进度卡：它本身就是「长时间文件操作」
+     * 的通用遮罩，保存期间也会挡住返回键，避免复制到一半退出。
+     */
+    fun saveToGallery(stickerIds: Set<Long>) {
+        if (stickerIds.isEmpty()) return
+        if (_ui.value.importing || _ui.value.archiveBusy) return
+        _ui.update {
+            it.copy(
+                archiveProgress = ArchiveProgress("正在保存到相册", 0, stickerIds.size),
+                selectionMode = false,
+                selectedIds = emptySet(),
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val result = repository.saveToGallery(stickerIds) { done, total ->
+                    _ui.update { state ->
+                        state.copy(archiveProgress = ArchiveProgress("正在保存到相册", done, total))
+                    }
+                }
+                _ui.update { it.copy(archiveProgress = null) }
+                showMessage(
+                    text = gallerySummary(result),
+                    isError = result.saved == 0 && result.failed > 0,
+                )
+            } catch (e: Exception) {
+                _ui.update { it.copy(archiveProgress = null) }
+                showMessage("保存到相册失败，请检查存储空间后重试", isError = true)
+            }
+        }
+    }
+
+    fun saveSelectionToGallery() {
+        saveToGallery(_ui.value.selectedIds)
+    }
+
+    fun notifyGalleryPermissionMissing() {
+        showMessage("没有存储权限，无法写入相册", isError = true)
+    }
+
     fun consumeMessage(id: Long) {
         _ui.update { state ->
             if (state.message?.id == id) state.copy(message = null) else state
@@ -616,6 +659,12 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
         _ui.update {
             it.copy(message = UserMessage(System.nanoTime(), text, isError))
         }
+    }
+
+    private fun gallerySummary(result: GallerySaveResult): String = when {
+        result.saved == 0 -> "保存失败，请检查存储空间后重试"
+        result.failed == 0 -> "已保存 ${result.saved} 张到相册 ${GallerySaver.ALBUM_DISPLAY}"
+        else -> "已保存 ${result.saved} 张到相册，${result.failed} 张失败"
     }
 
     private fun archiveImportSummary(result: com.ouo.stickerbox.data.BackupImportResult): String {

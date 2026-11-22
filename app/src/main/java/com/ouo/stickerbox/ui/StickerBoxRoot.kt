@@ -1,7 +1,10 @@
 package com.ouo.stickerbox.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -35,9 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -61,10 +66,38 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
     val state by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val rootView = LocalView.current
+    val context = LocalContext.current
     val viewerVisible = state.viewerSticker != null
     var showBatchCategorySheet by remember { mutableStateOf(false) }
     var showBatchTagSheet by remember { mutableStateOf(false) }
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
+
+    // Android 8/9 写公共相册要 WRITE_EXTERNAL_STORAGE，10 起走 MediaStore 不需要。
+    // 等待授权的选中的 id 暂时挂在 Compose 状态上，回调回来再真正开始保存。
+    var pendingGalleryIds by remember { mutableStateOf<Set<Long>?>(null) }
+    val galleryPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val ids = pendingGalleryIds
+        pendingGalleryIds = null
+        if (ids == null) return@rememberLauncherForActivityResult
+        if (granted) viewModel.saveToGallery(ids) else viewModel.notifyGalleryPermissionMissing()
+    }
+
+    fun saveToGallery(ids: Set<Long>) {
+        if (ids.isEmpty() || state.importing || state.archiveBusy) return
+        val missingPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) != PackageManager.PERMISSION_GRANTED
+        if (missingPermission) {
+            pendingGalleryIds = ids
+            galleryPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            viewModel.saveToGallery(ids)
+        }
+    }
 
     DisposableEffect(viewerVisible, rootView) {
         val window = (rootView.context as? Activity)?.window
@@ -126,31 +159,21 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
     }
 
     BackHandler(enabled = state.archiveBusy) {
-        // 备份读写期间避免误退出页面。
+        // 备份读写、保存相册期间避免误退出页面。
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = if (state.message?.isError == true) Danger else Ink,
-                        contentColor = White,
-                        actionColor = White,
-                        shape = RoundedCornerShape(16.dp),
-                    )
-                }
-            },
             bottomBar = {
                 if (state.viewerSticker == null) {
                     if (state.tab == AppTab.LIBRARY && state.selectionMode) {
                         SelectionActionBar(
                             allSelected = state.allVisibleSelected,
                             onToggleAll = viewModel::toggleSelectAllVisible,
+                            onSaveToGallery = { saveToGallery(state.selectedIds) },
                             onAssignCategory = { showBatchCategorySheet = true },
                             onAddTags = { showBatchTagSheet = true },
                             onDelete = { showBatchDeleteDialog = true },
@@ -247,6 +270,19 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
             }
         }
 
+        state.viewerSticker?.let { sticker ->
+            StickerViewer(
+                sticker = sticker,
+                categories = state.categories,
+                tags = state.tags,
+                onClose = viewModel::closeViewer,
+                onSetCategory = viewModel::setViewerCategory,
+                onSetTags = viewModel::setViewerTags,
+                onSaveToGallery = { saveToGallery(setOf(sticker.id)) },
+                onDelete = viewModel::deleteViewerSticker,
+            )
+        }
+
         if (state.importing && state.importProgress != null) {
             ImportProgressCard(
                 progress = state.importProgress!!,
@@ -257,6 +293,7 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
             )
         }
 
+        // 进度遮罩画在预览页之上：从预览页保存时也能看到进度，并且挡住返回键以外的操作。
         if (state.archiveProgress != null) {
             Box(
                 modifier = Modifier
@@ -277,15 +314,22 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
             )
         }
 
-        state.viewerSticker?.let { sticker ->
-            StickerViewer(
-                sticker = sticker,
-                categories = state.categories,
-                tags = state.tags,
-                onClose = viewModel::closeViewer,
-                onSetCategory = viewModel::setViewerCategory,
-                onSetTags = viewModel::setViewerTags,
-                onDelete = viewModel::deleteViewerSticker,
+        // 提示条放在最上层：预览页、进度遮罩都是全屏 Surface，
+        // 挂在 Scaffold 里的 Snackbar 会被它们盖住。
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 104.dp),
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = if (state.message?.isError == true) Danger else Ink,
+                contentColor = White,
+                actionColor = White,
+                shape = RoundedCornerShape(16.dp),
             )
         }
     }

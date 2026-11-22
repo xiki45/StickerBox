@@ -9,13 +9,16 @@
 - **分类管理**：新建、重命名、换色、删除分类；删除分类时表情会移到「未分类」，不会被误删。
 - **标签管理**：新建、重命名、换色、删除标签；一张表情可以拥有多个标签，标签删除只解除关联。
 - **快速查找**：按分类筛选、按标签筛选、只看 GIF、关键词搜索标签/分类。
-- **批量操作**：长按表情进入多选，支持全选、批量移动分类、批量添加标签、批量永久删除。
+- **保存到相册**：预览页右上角一键保存，或多选后点「存相册」批量保存，图片写入系统相册的 `Pictures/StickerBox`。
+  保存是原样字节复制，GIF 动画帧、PNG 透明通道都不受影响；Android 10+ 走 MediaStore 不需要任何权限。
+- **批量操作**：长按表情进入多选，支持全选、批量保存到相册、批量移动分类、批量添加标签、批量永久删除。
 - **隐私存储**：
   - 图片复制到 `/data/user/0/com.ouo.stickerbox/files/stickers/`
   - 元数据保存在应用私有 SQLite 数据库
   - `android:allowBackup="false"`，关闭云备份与设备迁移
-  - Manifest 不申请任何存储权限或网络权限
-  - 原图不会写入系统相册
+  - Manifest 不申请相册读取权限，也不申请网络权限
+  - 图片默认不会出现在系统相册，只有主动点「存相册」时才复制一份出去
+  - Android 8/9 写公共相册需要 `WRITE_EXTERNAL_STORAGE`，已用 `maxSdkVersion="28"` 限定，Android 10+ 不会申请
   - ZIP 导出位置由系统文件选择器决定，应用本身仍不申请存储权限
 - **去重导入**：使用 SHA-256 内容哈希跳过重复文件。
 - **ZIP 备份与恢复**：一键导出全部图片和分类/标签信息；导入时自动恢复分类、标签及关联关系，重复图片自动跳过。也支持导入只包含 JPEG / PNG / GIF 的普通 ZIP。
@@ -25,7 +28,7 @@
 安装已生成的发行包（构建产物，不纳入 Git）：
 
 ```text
-StickerBox-1.2.0.apk
+StickerBox-1.3.0.apk
 ```
 
 系统要求：Android 8.0（API 26）及以上。
@@ -47,7 +50,7 @@ APK 输出：`app/build/outputs/apk/release/app-release.apk`。
 
 ```text
 app/src/main/java/com/ouo/stickerbox/
-├── data/          # SQLite + 私有文件导入/删除 + ZIP 备份
+├── data/          # SQLite + 私有文件导入/删除 + ZIP 备份 + 相册导出
 ├── ui/            # Compose 页面、ViewModel、状态管理
 ├── ui/components/ # 卡片、筛选、弹窗、底部操作栏
 ├── ui/theme/      # 颜色、字体、圆角主题

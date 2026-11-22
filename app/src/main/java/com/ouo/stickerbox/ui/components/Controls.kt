@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.SentimentSatisfiedAlt
 import androidx.compose.material3.Button
@@ -179,6 +180,7 @@ private fun BottomBarItem(
 fun SelectionActionBar(
     allSelected: Boolean,
     onToggleAll: () -> Unit,
+    onSaveToGallery: () -> Unit,
     onAssignCategory: () -> Unit,
     onAddTags: () -> Unit,
     onDelete: () -> Unit,
@@ -202,6 +204,12 @@ fun SelectionActionBar(
                 icon = Icons.Rounded.DoneAll,
                 label = if (allSelected) "取消全选" else "全选",
                 onClick = onToggleAll,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionAction(
+                icon = Icons.Rounded.SaveAlt,
+                label = "存相册",
+                onClick = onSaveToGallery,
                 modifier = Modifier.weight(1f),
             )
             SelectionAction(
@@ -424,7 +432,7 @@ fun EmptyLibrary(onImport: () -> Unit, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "支持 JPEG、PNG、GIF，图片只保存在\n应用私有目录，不会出现在系统相册。",
+            text = "支持 JPEG、PNG、GIF，默认只存应用私有目录，\n需要时再一键保存到系统相册。",
             style = MaterialTheme.typography.bodyMedium,
             color = Muted,
             textAlign = TextAlign.Center,

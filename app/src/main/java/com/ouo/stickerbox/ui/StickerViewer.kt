@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +87,7 @@ fun StickerViewer(
     onClose: () -> Unit,
     onSetCategory: (Long?) -> Unit,
     onSetTags: (Set<Long>) -> Unit,
+    onSaveToGallery: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -158,6 +160,22 @@ fun StickerViewer(
                         color = ViewerMuted,
                     )
                 }
+                Surface(
+                    onClick = onSaveToGallery,
+                    shape = CircleShape,
+                    color = White.copy(alpha = 0.10f),
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.SaveAlt,
+                            contentDescription = "保存到相册",
+                            tint = White,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(9.dp))
                 Surface(
                     onClick = { showDeleteConfirm = true },
                     shape = CircleShape,

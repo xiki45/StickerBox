@@ -56,6 +56,13 @@ data class StickerDeleteBatch(
     val deletedRows: Int = 0,
 )
 
+data class GallerySaveResult(
+    val saved: Int = 0,
+    val failed: Int = 0,
+) {
+    val total: Int get() = saved + failed
+}
+
 data class BackupExportResult(
     val stickers: Int = 0,
     val categories: Int = 0,

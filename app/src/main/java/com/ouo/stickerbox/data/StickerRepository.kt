@@ -27,6 +27,7 @@ class StickerRepository(context: Context) {
     private val appContext = context.applicationContext
     private val database = StickerDatabase(appContext)
     private val stickersDir = File(appContext.filesDir, "stickers").apply { mkdirs() }
+    private val gallerySaver = GallerySaver(appContext)
 
     /** 导入、删除、导出、孤儿扫描都会改/读文件，必须串行，避免扫描误删刚写入的文件。 */
     private val fileMutex = Mutex()
@@ -248,6 +249,34 @@ class StickerRepository(context: Context) {
                 metadataRestored = metadataRestored,
                 hadManifest = manifest != null,
             )
+        }
+    }
+
+    /**
+     * 把选中的表情复制到系统相册。只读私有文件，不动数据库，因此不刷新快照。
+     * 和导入/删除共用 [fileMutex]：保存过程中文件不会被并发删除，读到半截文件。
+     */
+    suspend fun saveToGallery(
+        stickerIds: Set<Long>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): GallerySaveResult = withContext(Dispatchers.IO) {
+        fileMutex.withLock {
+            val snapshot = database.readSnapshot(stickersDir)
+            val targets = snapshot.stickers.filter { it.id in stickerIds }
+            val stamp = GalleryNaming.timestamp()
+            var saved = 0
+            var failed = 0
+            targets.forEachIndexed { index, sticker ->
+                val file = File(sticker.filePath)
+                val name = GalleryNaming.fileName(
+                    stamp = stamp,
+                    index = index + 1,
+                    extension = GalleryNaming.extensionFor(sticker.mimeType, sticker.fileName),
+                )
+                if (gallerySaver.save(file, sticker.mimeType, name)) saved++ else failed++
+                onProgress(index + 1, targets.size)
+            }
+            GallerySaveResult(saved = saved, failed = failed)
         }
     }
 
