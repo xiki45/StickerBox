@@ -29,6 +29,18 @@ class ArchiveNamesTest {
     }
 
     @Test
+    fun `parentPrefix and stripPrefix resolve nested backup directories`() {
+        assertEquals("", ArchiveNames.parentPrefix("stickerbox-backup.json"))
+        assertEquals("backup/", ArchiveNames.parentPrefix("backup/stickerbox-backup.json"))
+        assertEquals("a/b/", ArchiveNames.parentPrefix("a/b/stickerbox-backup.json"))
+
+        assertEquals("0001.jpg", ArchiveNames.stripPrefix("backup/0001.jpg", "backup/"))
+        assertEquals("sub/0001.jpg", ArchiveNames.stripPrefix("backup/sub/0001.jpg", "backup/"))
+        assertEquals("other/0001.jpg", ArchiveNames.stripPrefix("other/0001.jpg", "backup/"))
+        assertEquals("0001.jpg", ArchiveNames.stripPrefix("0001.jpg", ""))
+    }
+
+    @Test
     fun `ignored entries cover mac metadata and common junk`() {
         assertTrue(ArchiveNames.isIgnored("__MACOSX/0001.jpg"))
         assertTrue(ArchiveNames.isIgnored("sub/._0001.jpg"))

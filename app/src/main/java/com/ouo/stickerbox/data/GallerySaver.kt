@@ -66,15 +66,20 @@ class GallerySaver(context: Context) {
             return false
         }
 
-        // 发布这条记录，相册才会真正显示它。
-        return runCatching {
+        // 发布这条记录，相册才会真正显示它；若更新失败需清理残留的 pending 记录。
+        val published = runCatching {
             resolver.update(
                 uri,
                 ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
                 null,
                 null,
-            )
-        }.isSuccess
+            ) > 0
+        }.getOrDefault(false)
+        if (!published) {
+            runCatching { resolver.delete(uri, null, null) }
+            return false
+        }
+        return true
     }
 
     @Suppress("DEPRECATION")

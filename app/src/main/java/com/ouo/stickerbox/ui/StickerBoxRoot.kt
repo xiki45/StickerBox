@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ouo.stickerbox.data.GalleryNaming
 import com.ouo.stickerbox.ui.components.AppBottomBar
 import com.ouo.stickerbox.ui.components.ArchiveProgressCard
 import com.ouo.stickerbox.ui.components.CategoryPickerSheet
@@ -57,9 +59,6 @@ import com.ouo.stickerbox.ui.theme.Coral
 import com.ouo.stickerbox.ui.theme.Danger
 import com.ouo.stickerbox.ui.theme.Ink
 import com.ouo.stickerbox.ui.theme.White
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
@@ -73,12 +72,12 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
 
     // Android 8/9 写公共相册要 WRITE_EXTERNAL_STORAGE，10 起走 MediaStore 不需要。
-    // 等待授权的选中的 id 暂时挂在 Compose 状态上，回调回来再真正开始保存。
-    var pendingGalleryIds by remember { mutableStateOf<Set<Long>?>(null) }
+    // 用 rememberSaveable 保存待授权 id，避免权限弹窗期间配置变更导致回调丢失。
+    var pendingGalleryIds by rememberSaveable { mutableStateOf<LongArray?>(null) }
     val galleryPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        val ids = pendingGalleryIds
+        val ids = pendingGalleryIds?.toSet()
         pendingGalleryIds = null
         if (ids == null) return@rememberLauncherForActivityResult
         if (granted) viewModel.saveToGallery(ids) else viewModel.notifyGalleryPermissionMissing()
@@ -92,7 +91,7 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
                 Manifest.permission.WRITE_EXTERNAL_STORAGE,
             ) != PackageManager.PERMISSION_GRANTED
         if (missingPermission) {
-            pendingGalleryIds = ids
+            pendingGalleryIds = ids.toLongArray()
             galleryPermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
             viewModel.saveToGallery(ids)
@@ -236,7 +235,7 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
                         onGifOnlyChange = viewModel::setGifOnly,
                         onResetFilters = viewModel::resetFilters,
                         onExportArchive = {
-                            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.CHINA).format(Date())
+                            val stamp = GalleryNaming.timestamp()
                             exportArchiveLauncher.launch("表情坞备份_$stamp.zip")
                         },
                         onImportArchive = {
@@ -360,7 +359,7 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
         )
     }
 
-    if (showBatchDeleteDialog) {
+    if (showBatchDeleteDialog && state.selectedIds.isNotEmpty()) {
         val count = state.selectedIds.size
         ConfirmDeleteDialog(
             title = "删除 $count 张表情？",

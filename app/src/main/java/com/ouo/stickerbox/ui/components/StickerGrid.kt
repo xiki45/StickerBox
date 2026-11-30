@@ -127,11 +127,14 @@ fun StickerCard(
                 ),
         ) {
             CheckerPattern(Modifier.fillMaxSize())
-            PausableGifImage(
-                model = ImageRequest.Builder(context)
+            val imageRequest = remember(context, sticker.filePath) {
+                ImageRequest.Builder(context)
                     .data(File(sticker.filePath))
                     .crossfade(160)
-                    .build(),
+                    .build()
+            }
+            PausableGifImage(
+                model = imageRequest,
                 contentDescription = if (sticker.isGif) "GIF 表情" else "表情图片",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
@@ -189,7 +192,7 @@ fun PausableGifImage(
     filterQuality: FilterQuality = FilterQuality.Low,
     play: Boolean = true,
 ) {
-    var drawable by remember { mutableStateOf<Drawable?>(null) }
+    var drawable by remember(model) { mutableStateOf<Drawable?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
     val shouldPlay = play && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
@@ -446,7 +449,6 @@ fun CategoryMosaic(
     category: Category,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(17.dp))
@@ -490,11 +492,14 @@ fun CategoryMosaic(
 @Composable
 private fun MosaicImage(sticker: Sticker, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    PausableGifImage(
-        model = ImageRequest.Builder(context)
+    val imageRequest = remember(context, sticker.filePath) {
+        ImageRequest.Builder(context)
             .data(File(sticker.filePath))
             .crossfade(120)
-            .build(),
+            .build()
+    }
+    PausableGifImage(
+        model = imageRequest,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier

@@ -145,8 +145,6 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         }
     }
 
-    fun readCategories(): List<Category> = readCategories(readableDatabase)
-
     private fun readCategories(db: SQLiteDatabase): List<Category> {
         val result = mutableListOf<Category>()
         db.rawQuery(
@@ -164,8 +162,6 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         }
         return result
     }
-
-    fun readTags(): List<Tag> = readTags(readableDatabase)
 
     private fun readTags(db: SQLiteDatabase): List<Tag> {
         val result = mutableListOf<Tag>()
@@ -299,7 +295,14 @@ class StickerDatabase(context: Context) : SQLiteOpenHelper(
         writableDatabase.delete("tags", "id = ?", arrayOf(id.toString()))
     }
 
-    fun findByHash(hash: String): Boolean = findStickerIdByHash(hash) != null
+    fun categoryExists(id: Long): Boolean {
+        readableDatabase.rawQuery(
+            "SELECT 1 FROM categories WHERE id = ? LIMIT 1",
+            arrayOf(id.toString()),
+        ).use { cursor ->
+            return cursor.moveToFirst()
+        }
+    }
 
     fun findStickerIdByHash(hash: String): Long? {
         readableDatabase.rawQuery(

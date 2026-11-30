@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteConstraintException
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ouo.stickerbox.data.BackupImportResult
 import com.ouo.stickerbox.data.Category
 import com.ouo.stickerbox.data.FILTER_UNCATEGORIZED
 import com.ouo.stickerbox.data.GallerySaveResult
@@ -57,6 +58,7 @@ data class UiState(
     val importProgress: ImportProgress? = null,
     val archiveProgress: ArchiveProgress? = null,
     val message: UserMessage? = null,
+    val scrollToTopSignal: Long = 0L,
 ) {
     /**
      * UiState 是不可变的；用 lazy 按状态实例缓存过滤结果。
@@ -126,10 +128,6 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
         }
-    }
-
-    fun refresh() {
-        viewModelScope.launch { refreshNow() }
     }
 
     fun setTab(tab: AppTab) {
@@ -210,7 +208,7 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
                 state.selectedIds + stickerId
             }
             state.copy(
-                selectionMode = state.selectionMode || next.isNotEmpty(),
+                selectionMode = next.isNotEmpty(),
                 selectedIds = next,
             )
         }
@@ -266,6 +264,7 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
                         query = "",
                         tagFilters = emptySet(),
                         gifOnly = false,
+                        scrollToTopSignal = if (result.imported > 0) it.scrollToTopSignal + 1 else it.scrollToTopSignal,
                         message = UserMessage(
                             id = System.nanoTime(),
                             text = text,
@@ -290,7 +289,7 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun exportArchive(uri: Uri) {
-        if (_ui.value.archiveBusy) return
+        if (_ui.value.importing || _ui.value.archiveBusy) return
         val stickerCount = _ui.value.stickers.size
         _ui.update {
             it.copy(
@@ -361,6 +360,7 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
                         selectedIds = emptySet(),
                         viewerStickerId = null,
                         archiveProgress = null,
+                        scrollToTopSignal = if (result.imported > 0) it.scrollToTopSignal + 1 else it.scrollToTopSignal,
                         message = UserMessage(
                             id = System.nanoTime(),
                             text = archiveImportSummary(result),
@@ -632,8 +632,10 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
             _ui.update { state ->
                 val validStickerIds = state.stickers.mapTo(HashSet(state.stickers.size)) { it.id }
                 val validTagIds = state.tags.mapTo(HashSet(state.tags.size)) { it.id }
+                val validSelected = state.selectedIds.intersect(validStickerIds)
                 state.copy(
-                    selectedIds = state.selectedIds.intersect(validStickerIds),
+                    selectionMode = state.selectionMode && validSelected.isNotEmpty(),
+                    selectedIds = validSelected,
                     tagFilters = state.tagFilters.intersect(validTagIds),
                     categoryFilter = state.categoryFilter?.takeIf { filter ->
                         filter == FILTER_UNCATEGORIZED || state.categories.any { it.id == filter }
@@ -667,7 +669,7 @@ class StickerViewModel(application: Application) : AndroidViewModel(application)
         else -> "已保存 ${result.saved} 张到相册，${result.failed} 张失败"
     }
 
-    private fun archiveImportSummary(result: com.ouo.stickerbox.data.BackupImportResult): String {
+    private fun archiveImportSummary(result: BackupImportResult): String {
         val parts = mutableListOf<String>()
         if (result.imported > 0) {
             parts += "已导入 ${result.imported} 张表情"

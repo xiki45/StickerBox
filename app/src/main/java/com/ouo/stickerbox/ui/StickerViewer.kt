@@ -201,11 +201,14 @@ fun StickerViewer(
                     .onSizeChanged { containerSize = it },
                 contentAlignment = Alignment.Center,
             ) {
-                PausableGifImage(
-                    model = ImageRequest.Builder(context)
+                val imageRequest = remember(context, sticker.filePath) {
+                    ImageRequest.Builder(context)
                         .data(File(sticker.filePath))
                         .crossfade(150)
-                        .build(),
+                        .build()
+                }
+                PausableGifImage(
+                    model = imageRequest,
                     contentDescription = if (sticker.isGif) "GIF 表情预览" else "表情预览",
                     contentScale = ContentScale.Fit,
                     filterQuality = FilterQuality.High,

@@ -1,7 +1,8 @@
 package com.ouo.stickerbox.data
 
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -14,12 +15,13 @@ import java.util.Locale
 object GalleryNaming {
 
     const val PREFIX = "表情坞"
-    private const val TIMESTAMP_PATTERN = "yyyyMMdd_HHmmss"
+    private val TIMESTAMP_FORMATTER: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.CHINA)
     private const val INDEX_WIDTH = 3
 
     /** 批次时间戳，一次保存只取一次，一批文件的文件名能整组对得上。 */
     fun timestamp(now: Long = System.currentTimeMillis()): String =
-        SimpleDateFormat(TIMESTAMP_PATTERN, Locale.CHINA).format(Date(now))
+        Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).format(TIMESTAMP_FORMATTER)
 
     fun fileName(stamp: String, index: Int, extension: String): String =
         "${PREFIX}_${stamp}_${"%0${INDEX_WIDTH}d".format(Locale.ROOT, index)}.$extension"

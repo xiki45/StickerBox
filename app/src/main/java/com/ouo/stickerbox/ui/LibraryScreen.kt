@@ -109,8 +109,10 @@ fun LibraryScreen(
     val selectedTags = state.tags.filter { it.id in state.tagFilters }
     val uncategorizedCount = state.uncategorizedCount
 
-    LaunchedEffect(state.stickers.firstOrNull()?.id) {
-        if (state.stickers.isNotEmpty()) gridState.scrollToItem(0)
+    LaunchedEffect(state.scrollToTopSignal) {
+        if (state.scrollToTopSignal > 0L && state.stickers.isNotEmpty()) {
+            gridState.scrollToItem(0)
+        }
     }
 
     Column(
@@ -135,7 +137,6 @@ fun LibraryScreen(
         } else {
             LibraryHeader(
                 state = state,
-                onManageCategories = onManageCategories,
                 onExportArchive = onExportArchive,
                 onImportArchive = onImportArchive,
             )
@@ -297,7 +298,6 @@ fun LibraryScreen(
 @Composable
 private fun LibraryHeader(
     state: UiState,
-    onManageCategories: () -> Unit,
     onExportArchive: () -> Unit,
     onImportArchive: () -> Unit,
 ) {
@@ -351,7 +351,7 @@ private fun LibraryHeader(
         Box {
             IconButton(
                 onClick = { showBackupMenu = true },
-                enabled = !state.archiveBusy,
+                enabled = !state.importing && !state.archiveBusy,
                 modifier = Modifier.size(42.dp),
             ) {
                 Icon(

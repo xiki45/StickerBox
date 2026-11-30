@@ -152,6 +152,7 @@ class StickerRepository(context: Context) {
             var totalHint = 0
             var totalBytes = 0L
             var manifest: ParsedManifest? = null
+            var manifestPrefix = ""
             // 清单如果排在图片后面，先把「条目名 -> 已落库的贴纸」记下来，
             // 等清单解析完再补一次元数据。这样第三方重打包改变条目顺序也不会静默丢标签。
             val pendingMetadata = mutableMapOf<String, MutableList<PendingSticker>>()
@@ -178,6 +179,7 @@ class StickerRepository(context: Context) {
                             val raw = readEntryBytes(zip, MAX_MANIFEST_BYTES)
                             val parsed = parseManifest(String(raw, Charsets.UTF_8))
                             manifest = parsed
+                            manifestPrefix = ArchiveNames.parentPrefix(entryName)
                             categoriesCreated += parsed.categoriesCreated
                             tagsCreated += parsed.tagsCreated
                             totalHint = parsed.stickers.size
@@ -186,8 +188,9 @@ class StickerRepository(context: Context) {
                             continue
                         }
 
-                        val metadata = manifest?.stickers?.get(entryName)
-                        val outcome = importEntry(zip, defaultCategoryId, metadata)
+                        val metadata = manifest?.let { resolveManifestMetadata(it, entryName, manifestPrefix) }
+                        val remainingArchiveBytes = (MAX_ARCHIVE_TOTAL_BYTES - totalBytes).coerceAtLeast(0L)
+                        val outcome = importEntry(zip, defaultCategoryId, metadata, remainingArchiveBytes)
                         totalBytes += outcome.byteCount
                         if (totalBytes > MAX_ARCHIVE_TOTAL_BYTES) {
                             throw StickerArchiveException("ZIP 内容过大，已停止导入")
@@ -212,16 +215,16 @@ class StickerRepository(context: Context) {
                 // 清单在图片之后：把后解析出的分类/标签补到之前导入的贴纸上。
                 manifest?.let { parsed ->
                     pendingMetadata.forEach { (entryName, stickers) ->
-                        val metadata = parsed.stickers[entryName] ?: return@forEach
+                        val metadata = resolveManifestMetadata(parsed, entryName, manifestPrefix)
+                            ?: return@forEach
                         stickers.forEach { pending ->
                             val changed = if (pending.duplicate) {
                                 mergeMetadata(pending.stickerId, metadata)
                             } else {
                                 // 后置清单：补分类/标签，同时把导入时用的“当前时间”
-                                // 改回清单里的原始创建时间。
+                                // 改回清单里的原始创建时间；若清单中未分类，也要清掉临时默认分类。
                                 database.updateStickerCreatedAt(pending.stickerId, metadata.createdAt)
-                                applyMetadata(pending.stickerId, metadata)
-                                true
+                                applyMetadata(pending.stickerId, metadata, updateCategory = true)
                             }
                             if (changed) metadataRestored++
                         }
@@ -349,11 +352,13 @@ class StickerRepository(context: Context) {
         source: InputStream,
         defaultCategoryId: Long?,
         metadata: ImportMetadata?,
+        maxArchiveRemainingBytes: Long = Long.MAX_VALUE,
     ): EntryResult {
         val tempFile = File(stickersDir, ".import-${UUID.randomUUID()}.tmp")
         var finalFile: File? = null
         return try {
-            val result = copyWithLimit(source, tempFile) ?: return EntryResult(ImportOutcome.UNSUPPORTED)
+            val result = copyWithLimit(source, tempFile, maxArchiveRemainingBytes)
+                ?: return EntryResult(ImportOutcome.UNSUPPORTED)
             if (result.byteCount == 0L) return EntryResult(ImportOutcome.UNSUPPORTED)
 
             val existingId = database.findStickerIdByHash(result.hash)
@@ -383,6 +388,8 @@ class StickerRepository(context: Context) {
                 tempFile.delete()
             }
             finalFile = destination
+            val requestedCategoryId = if (metadata != null) metadata.categoryId else defaultCategoryId
+            val resolvedCategoryId = requestedCategoryId?.takeIf { database.categoryExists(it) }
             val stickerId = database.insertSticker(
                 fileName = destination.name,
                 contentHash = result.hash,
@@ -390,19 +397,32 @@ class StickerRepository(context: Context) {
                 width = bounds.outWidth,
                 height = bounds.outHeight,
                 sizeBytes = result.byteCount,
-                categoryId = if (metadata != null) metadata.categoryId else defaultCategoryId,
+                categoryId = resolvedCategoryId,
                 createdAt = metadata?.createdAt ?: System.currentTimeMillis(),
             )
-            val applied = applyMetadata(stickerId, metadata)
+            val applied = applyMetadata(stickerId, metadata, updateCategory = false)
             EntryResult(ImportOutcome.ADDED, applied, stickerId, result.byteCount)
+        } catch (e: ArchiveLimitExceededException) {
+            throw StickerArchiveException("ZIP 内容过大，已停止导入", e)
         } catch (e: TooLargeFileException) {
-            EntryResult(ImportOutcome.UNSUPPORTED)
+            EntryResult(ImportOutcome.UNSUPPORTED, byteCount = e.byteCount)
         } catch (e: Exception) {
             finalFile?.delete()
             EntryResult(ImportOutcome.FAILED)
         } finally {
             if (tempFile.exists()) tempFile.delete()
         }
+    }
+
+    private fun resolveManifestMetadata(
+        manifest: ParsedManifest,
+        entryName: String,
+        manifestPrefix: String,
+    ): ImportMetadata? {
+        manifest.stickers[entryName]?.let { return it }
+        if (manifestPrefix.isEmpty()) return null
+        val relative = ArchiveNames.stripPrefix(entryName, manifestPrefix)
+        return if (relative != entryName) manifest.stickers[relative] else null
     }
 
     private fun mergeMetadata(stickerId: Long, metadata: ImportMetadata?): Boolean {
@@ -422,9 +442,13 @@ class StickerRepository(context: Context) {
         return changed
     }
 
-    private fun applyMetadata(stickerId: Long, metadata: ImportMetadata?): Boolean {
+    private fun applyMetadata(
+        stickerId: Long,
+        metadata: ImportMetadata?,
+        updateCategory: Boolean,
+    ): Boolean {
         if (metadata == null) return false
-        if (metadata.categoryId != null) {
+        if (updateCategory) {
             database.updateStickerCategory(stickerId, metadata.categoryId)
         }
         if (metadata.tagIds.isNotEmpty()) {
@@ -433,7 +457,11 @@ class StickerRepository(context: Context) {
         return metadata.categoryId != null || metadata.tagIds.isNotEmpty()
     }
 
-    private fun copyWithLimit(source: InputStream, destination: File): CopyResult? {
+    private fun copyWithLimit(
+        source: InputStream,
+        destination: File,
+        maxArchiveRemainingBytes: Long,
+    ): CopyResult? {
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         destination.outputStream().use { target ->
@@ -442,7 +470,8 @@ class StickerRepository(context: Context) {
                 val read = source.read(buffer)
                 if (read < 0) break
                 total += read
-                if (total > MAX_FILE_BYTES) throw TooLargeFileException()
+                if (total > maxArchiveRemainingBytes) throw ArchiveLimitExceededException()
+                if (total > MAX_FILE_BYTES) throw TooLargeFileException(total)
                 digest.update(buffer, 0, read)
                 target.write(buffer, 0, read)
             }
@@ -623,7 +652,8 @@ class StickerRepository(context: Context) {
         }?.forEach { runCatching { it.delete() } }
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private fun ByteArray.toHex(): String =
+        joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
 
     private data class CopyResult(val byteCount: Long, val hash: String)
     private data class ExportEntry(val sticker: Sticker, val file: File, val archiveName: String)
@@ -645,7 +675,8 @@ class StickerRepository(context: Context) {
         val byteCount: Long = 0L,
     )
     private enum class ImportOutcome { ADDED, DUPLICATE, UNSUPPORTED, FAILED }
-    private class TooLargeFileException : IOException()
+    private class TooLargeFileException(val byteCount: Long) : IOException()
+    private class ArchiveLimitExceededException : IOException()
 
     companion object {
         private const val MAX_FILE_BYTES = 80L * 1024L * 1024L

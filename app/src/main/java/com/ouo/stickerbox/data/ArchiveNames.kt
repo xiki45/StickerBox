@@ -36,6 +36,18 @@ internal object ArchiveNames {
     /** 清单文件允许出现在根目录或任意子目录，按文件名匹配。 */
     fun isManifest(name: String): Boolean = name.substringAfterLast('/') == MANIFEST_FILE
 
+    /** 返回清单所在的目录前缀（含尾部 `/`）；位于根目录时返回空字符串。 */
+    fun parentPrefix(normalizedName: String): String {
+        val slash = normalizedName.lastIndexOf('/')
+        return if (slash < 0) "" else normalizedName.substring(0, slash + 1)
+    }
+
+    /** 若条目位于清单所在子目录下，去掉该目录前缀以便和清单里的相对文件名匹配。 */
+    fun stripPrefix(normalizedName: String, prefix: String): String {
+        if (prefix.isEmpty() || !normalizedName.startsWith(prefix)) return normalizedName
+        return normalizedName.substring(prefix.length)
+    }
+
     fun isTempFile(name: String): Boolean = name.startsWith(TEMP_PREFIX)
 
     fun isIgnored(name: String): Boolean {

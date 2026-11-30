@@ -86,6 +86,7 @@ fun NameColorDialog(
     title: String,
     label: String,
     placeholder: String,
+    maxLength: Int = 24,
     initialName: String = "",
     initialColor: Long = StickerPalette.first(),
     existingNames: Set<String> = emptySet(),
@@ -93,15 +94,17 @@ fun NameColorDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Long) -> Unit,
 ) {
-    var name by remember { mutableStateOf(initialName) }
-    var color by remember { mutableStateOf(initialColor) }
-    var touched by remember { mutableStateOf(false) }
+    var name by remember(initialName, initialColor) { mutableStateOf(initialName) }
+    var color by remember(initialName, initialColor) { mutableStateOf(initialColor) }
+    var touched by remember(initialName, initialColor) { mutableStateOf(false) }
     val trimmed = name.trim()
     val duplicate = existingNames.any { it.equals(trimmed, ignoreCase = true) }
-    val error = touched && (trimmed.isEmpty() || duplicate)
+    val tooLong = trimmed.length > maxLength
+    val error = touched && (trimmed.isEmpty() || tooLong || duplicate)
     val errorText = when {
         !error -> null
         trimmed.isEmpty() -> "名称不能为空"
+        tooLong -> "名称不能超过 $maxLength 个字"
         else -> "名称已存在"
     }
 
@@ -177,7 +180,7 @@ fun NameColorDialog(
             Button(
                 onClick = {
                     touched = true
-                    if (trimmed.isEmpty() || duplicate) return@Button
+                    if (trimmed.isEmpty() || tooLong || duplicate) return@Button
                     onConfirm(trimmed, color)
                 },
                 shape = RoundedCornerShape(13.dp),
@@ -708,19 +711,6 @@ private fun TagPickChip(tag: Tag, selected: Boolean, onClick: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.Rounded.Check, contentDescription = null, tint = Coral, modifier = Modifier.size(16.dp))
             }
-        }
-    }
-}
-
-@Composable
-fun SheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = Ink)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
-        }
-        IconButton(onClick = onClose) {
-            Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = InkSoft)
         }
     }
 }
