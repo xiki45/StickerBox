@@ -28,7 +28,7 @@
 安装已生成的发行包（构建产物，不纳入 Git）：
 
 ```text
-StickerBox-1.3.0.apk
+StickerBox-1.3.1.apk
 ```
 
 系统要求：Android 8.0（API 26）及以上。
