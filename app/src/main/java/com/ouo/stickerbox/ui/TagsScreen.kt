@@ -10,21 +10,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,25 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ouo.stickerbox.data.Tag
 import com.ouo.stickerbox.ui.components.ConfirmDeleteDialog
 import com.ouo.stickerbox.ui.components.EmptyCollection
 import com.ouo.stickerbox.ui.components.NameColorDialog
-import com.ouo.stickerbox.ui.theme.Cream
-import com.ouo.stickerbox.ui.theme.Ink
-import com.ouo.stickerbox.ui.theme.InkSoft
-import com.ouo.stickerbox.ui.theme.Line
-import com.ouo.stickerbox.ui.theme.Muted
-import com.ouo.stickerbox.ui.theme.Paper
-import com.ouo.stickerbox.ui.theme.Sand
-import com.ouo.stickerbox.ui.theme.White
 import com.ouo.stickerbox.ui.theme.paletteColor
 
 @Composable
@@ -83,15 +71,7 @@ fun TagsScreen(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color(0xFFFFF3EB),
-                    0.26f to Cream,
-                    1f to Cream,
-                ),
-            )
-            .statusBarsPadding(),
+            .fillMaxSize(),
     ) {
         CollectionHeader(
             title = "标签",
@@ -105,7 +85,7 @@ fun TagsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 90.dp),
+                    .padding(bottom = 80.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 EmptyCollection(
@@ -113,36 +93,36 @@ fun TagsScreen(
                     description = "用「好笑」「猫猫」「工作」这些标签，\n把散落在不同分类里的表情串起来。",
                     actionLabel = "新建标签",
                     onAction = { showAddDialog = true },
-                    icon = Icons.Rounded.Label,
+                    icon = Icons.AutoMirrored.Rounded.Label,
                 )
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 98.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Sand.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                Icons.Rounded.Label,
+                                Icons.AutoMirrored.Rounded.Label,
                                 contentDescription = null,
-                                tint = Muted,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 "点击标签即可筛选全部表情",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -166,7 +146,7 @@ fun TagsScreen(
                         Text(
                             "标签不会改变图片本身，只会让它们更容易被找到",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Muted.copy(alpha = 0.85f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -233,28 +213,30 @@ private fun TagRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val color = tag.color.paletteColor()
+    val scheme = MaterialTheme.colorScheme
 
-    Surface(
+    Card(
         onClick = onClick,
-        shape = RoundedCornerShape(21.dp),
-        color = Paper,
-        border = BorderStroke(1.dp, Line.copy(alpha = 0.8f)),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(start = 13.dp, end = 5.dp, top = 11.dp, bottom = 11.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(color.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(13.dp)
+                        .size(12.dp)
                         .clip(CircleShape)
                         .background(color),
                 )
@@ -264,47 +246,46 @@ private fun TagRow(
                 Text(
                     tag.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Ink,
-                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     if (count == 0) "还没有表情使用" else "$count 张表情",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
+                    color = scheme.onSurfaceVariant,
                 )
             }
             Box {
-                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
                     Icon(
-                        Icons.Rounded.MoreHoriz,
+                        Icons.Rounded.MoreVert,
                         contentDescription = "标签菜单",
-                        tint = Muted,
+                        tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = Paper,
-                    shape = RoundedCornerShape(16.dp),
+                    containerColor = scheme.surfaceContainer,
+                    shape = RoundedCornerShape(4.dp),
                 ) {
                     DropdownMenuItem(
-                        text = { Text("编辑标签", color = Ink) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = InkSoft) },
+                        text = { Text("编辑标签") },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
                             onEdit()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("删除标签", color = MaterialTheme.colorScheme.error) },
+                        text = { Text("删除标签", color = scheme.error) },
                         leadingIcon = {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = scheme.error,
                             )
                         },
                         onClick = {

@@ -3,7 +3,6 @@ package com.ouo.stickerbox.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -27,24 +25,26 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,15 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ouo.stickerbox.data.FILTER_UNCATEGORIZED
-import com.ouo.stickerbox.data.Sticker
 import com.ouo.stickerbox.ui.components.ActiveTagChip
 import com.ouo.stickerbox.ui.components.CategoryFilterChip
 import com.ouo.stickerbox.ui.components.EmptyLibrary
@@ -71,19 +66,10 @@ import com.ouo.stickerbox.ui.components.FilterSheet
 import com.ouo.stickerbox.ui.components.MemeLogo
 import com.ouo.stickerbox.ui.components.SearchBar
 import com.ouo.stickerbox.ui.components.StickerCard
-import com.ouo.stickerbox.ui.theme.Coral
-import com.ouo.stickerbox.ui.theme.CoralDeep
-import com.ouo.stickerbox.ui.theme.Cream
-import com.ouo.stickerbox.ui.theme.Ink
-import com.ouo.stickerbox.ui.theme.InkSoft
-import com.ouo.stickerbox.ui.theme.Line
-import com.ouo.stickerbox.ui.theme.Muted
-import com.ouo.stickerbox.ui.theme.Paper
-import com.ouo.stickerbox.ui.theme.Sand
-import com.ouo.stickerbox.ui.theme.White
 import com.ouo.stickerbox.ui.theme.paletteColor
 import com.ouo.stickerbox.util.formatSize
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     state: UiState,
@@ -118,14 +104,7 @@ fun LibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color(0xFFFFF1E8),
-                    0.30f to Cream,
-                    1f to Cream,
-                ),
-            )
-            .statusBarsPadding(),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         if (state.selectionMode) {
             SelectionHeader(
@@ -145,7 +124,7 @@ fun LibraryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SearchBar(
@@ -153,13 +132,13 @@ fun LibraryScreen(
                         onQueryChange = onQueryChange,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(9.dp))
+                    Spacer(Modifier.width(4.dp))
                     FilterButton(
                         activeCount = state.tagFilters.size + if (state.gifOnly) 1 else 0,
                         onClick = { showFilterSheet = true },
                     )
                 }
-                Spacer(Modifier.height(13.dp))
+                Spacer(Modifier.height(12.dp))
                 CategoryFilterRow(
                     state = state,
                     uncategorizedCount = uncategorizedCount,
@@ -170,16 +149,15 @@ fun LibraryScreen(
                     Column {
                         Spacer(Modifier.height(10.dp))
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             item {
                                 Text(
                                     "筛选",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Muted,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             items(selectedTags, key = { it.id }) { tag ->
@@ -190,16 +168,9 @@ fun LibraryScreen(
                                 )
                             }
                             item {
-                                Text(
-                                    "清除",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CoralDeep,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(onClick = onClearTagFilters)
-                                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                                )
+                                TextButton(onClick = onClearTagFilters) {
+                                    Text("清除")
+                                }
                             }
                         }
                     }
@@ -214,12 +185,7 @@ fun LibraryScreen(
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(
-                    color = Coral,
-                    trackColor = Sand,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(34.dp),
-                )
+                CircularProgressIndicator(modifier = Modifier.size(40.dp))
             }
 
             state.stickers.isEmpty() -> Box(
@@ -246,9 +212,9 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 106.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(state.visibleStickers, key = { it.id }) { sticker ->
                         StickerCard(
@@ -295,6 +261,7 @@ fun LibraryScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryHeader(
     state: UiState,
@@ -303,95 +270,100 @@ private fun LibraryHeader(
 ) {
     var showBackupMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MemeLogo(size = 48)
-        Spacer(Modifier.width(13.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "表情坞",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Ink,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
-            )
+    val scheme = MaterialTheme.colorScheme
+    TopAppBar(
+        title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.Lock,
-                    contentDescription = null,
-                    tint = Muted,
-                    modifier = Modifier.size(11.dp),
-                )
+                MemeLogo(size = 40)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        "表情坞",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = scheme.onSurface,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "${state.stickers.size} 张 · 仅存本机",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        actions = {
+            if (state.stickers.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = scheme.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = formatSize(context, state.totalBytes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
                 Spacer(Modifier.width(4.dp))
-                Text(
-                    text = "${state.stickers.size} 张 · 仅存本机",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                )
             }
-        }
-        if (state.stickers.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(13.dp),
-                color = White.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, Line.copy(alpha = 0.9f)),
-            ) {
-                Text(
-                    text = formatSize(context, state.totalBytes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = InkSoft,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                )
+            Box {
+                IconButton(
+                    onClick = { showBackupMenu = true },
+                    enabled = !state.importing && !state.archiveBusy,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = "备份与恢复",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showBackupMenu,
+                    onDismissRequest = { showBackupMenu = false },
+                    shape = RoundedCornerShape(4.dp),
+                    containerColor = scheme.surfaceContainer,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("导出 ZIP 备份") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.IosShare, contentDescription = null)
+                        },
+                        onClick = {
+                            showBackupMenu = false
+                            onExportArchive()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("从 ZIP 导入") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Unarchive, contentDescription = null)
+                        },
+                        onClick = {
+                            showBackupMenu = false
+                            onImportArchive()
+                        },
+                    )
+                }
             }
-        }
-        Box {
-            IconButton(
-                onClick = { showBackupMenu = true },
-                enabled = !state.importing && !state.archiveBusy,
-                modifier = Modifier.size(42.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.MoreVert,
-                    contentDescription = "备份与恢复",
-                    tint = Muted,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            DropdownMenu(
-                expanded = showBackupMenu,
-                onDismissRequest = { showBackupMenu = false },
-                shape = RoundedCornerShape(18.dp),
-                containerColor = Paper,
-            ) {
-                DropdownMenuItem(
-                    text = { Text("导出 ZIP 备份", fontWeight = FontWeight.SemiBold, color = Ink) },
-                    leadingIcon = {
-                        Icon(Icons.Rounded.IosShare, contentDescription = null, tint = Coral)
-                    },
-                    onClick = {
-                        showBackupMenu = false
-                        onExportArchive()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("从 ZIP 导入", fontWeight = FontWeight.SemiBold, color = Ink) },
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Unarchive, contentDescription = null, tint = Coral)
-                    },
-                    onClick = {
-                        showBackupMenu = false
-                        onImportArchive()
-                    },
-                )
-            }
-        }
-    }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = scheme.background,
+            scrolledContainerColor = scheme.surfaceContainer,
+        ),
+    )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionHeader(
     selectedCount: Int,
@@ -399,43 +371,42 @@ private fun SelectionHeader(
     onClose: () -> Unit,
     onToggleSelectAll: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            onClick = onClose,
-            shape = CircleShape,
-            color = Sand,
-            modifier = Modifier.size(42.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Close, contentDescription = "退出多选", tint = Ink, modifier = Modifier.size(21.dp))
+    val scheme = MaterialTheme.colorScheme
+    TopAppBar(
+        title = {
+            Column {
+                Text(
+                    "已选 $selectedCount 张",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    "选择操作以批量整理",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
             }
-        }
-        Spacer(Modifier.width(13.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "已选 $selectedCount 张",
-                style = MaterialTheme.typography.titleLarge,
-                color = Ink,
-            )
-            Text(
-                "选择操作以批量整理",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted,
-            )
-        }
-        TextButton(onClick = onToggleSelectAll) {
-            Text(
-                if (allSelected) "取消全选" else "全选",
-                color = CoralDeep,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
+        },
+        navigationIcon = {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "退出多选",
+                    tint = scheme.onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        },
+        actions = {
+            TextButton(onClick = onToggleSelectAll) {
+                Text(if (allSelected) "取消全选" else "全选")
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = scheme.surfaceContainer,
+            scrolledContainerColor = scheme.surfaceContainer,
+        ),
+    )
 }
 
 @Composable
@@ -445,9 +416,10 @@ private fun CategoryFilterRow(
     onFilterCategory: (Long?) -> Unit,
     onManageCategories: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item {
@@ -480,17 +452,17 @@ private fun CategoryFilterRow(
         item {
             Surface(
                 onClick = onManageCategories,
-                shape = RoundedCornerShape(13.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, Line),
-                modifier = Modifier.size(width = 38.dp, height = 38.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = scheme.surface,
+                border = BorderStroke(1.dp, scheme.outlineVariant),
+                modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Tune,
                         contentDescription = "管理分类",
-                        tint = Muted,
-                        modifier = Modifier.size(17.dp),
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -500,49 +472,51 @@ private fun CategoryFilterRow(
 
 @Composable
 private fun NoMatchingStickers(onReset: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
     Column(
-        modifier = modifier.padding(horizontal = 36.dp),
+        modifier = modifier.padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(92.dp)
+                .size(96.dp)
                 .clip(CircleShape)
-                .background(Sand),
+                .background(scheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(38.dp))
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
         }
-        Spacer(Modifier.height(20.dp))
-        Text("没有找到匹配的表情", style = MaterialTheme.typography.titleLarge, color = Ink)
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("没有找到匹配的表情", style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
+        Spacer(Modifier.height(8.dp))
         Text(
             "换个关键词，或清除当前筛选条件",
             style = MaterialTheme.typography.bodyMedium,
-            color = Muted,
+            color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onReset) {
-            Text("清除筛选", color = CoralDeep, fontWeight = FontWeight.SemiBold)
+        Button(onClick = onReset) {
+            Text("清除筛选")
         }
     }
 }
 
 @Composable
 private fun StorageFooter(count: Int, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Muted.copy(alpha = 0.7f), modifier = Modifier.size(11.dp))
+        Icon(Icons.Rounded.Lock, contentDescription = null, tint = scheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(5.dp))
         Text(
             "$count 张表情 · 图片仅保存在应用私有目录",
             style = MaterialTheme.typography.labelSmall,
-            color = Muted.copy(alpha = 0.8f),
+            color = scheme.onSurfaceVariant.copy(alpha = 0.8f),
         )
     }
 }

@@ -1,13 +1,13 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.ouo.stickerbox.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,29 +23,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -63,22 +56,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ouo.stickerbox.data.Category
 import com.ouo.stickerbox.data.Tag
-import com.ouo.stickerbox.ui.theme.Coral
-import com.ouo.stickerbox.ui.theme.CoralDeep
-import com.ouo.stickerbox.ui.theme.CoralSoft
-import com.ouo.stickerbox.ui.theme.Danger
-import com.ouo.stickerbox.ui.theme.DangerSoft
-import com.ouo.stickerbox.ui.theme.Ink
-import com.ouo.stickerbox.ui.theme.InkSoft
-import com.ouo.stickerbox.ui.theme.Line
-import com.ouo.stickerbox.ui.theme.Muted
-import com.ouo.stickerbox.ui.theme.Paper
-import com.ouo.stickerbox.ui.theme.Sand
 import com.ouo.stickerbox.ui.theme.StickerPalette
-import com.ouo.stickerbox.ui.theme.White
 import com.ouo.stickerbox.ui.theme.paletteColor
 
 @Composable
@@ -111,9 +91,9 @@ fun NameColorDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = Paper,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = Ink)
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -125,38 +105,33 @@ fun NameColorDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(label) },
-                    placeholder = { Text(placeholder, color = Muted) },
+                    placeholder = { Text(placeholder) },
                     singleLine = true,
                     isError = error,
                     supportingText = errorText?.let { text ->
-                        { Text(text, color = Danger) }
+                        { Text(text, color = MaterialTheme.colorScheme.error) }
                     },
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         imeAction = ImeAction.Done,
                     ),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Coral,
-                        unfocusedBorderColor = Line,
-                        focusedLabelColor = CoralDeep,
-                        cursorColor = Coral,
-                        focusedContainerColor = White,
-                        unfocusedContainerColor = White,
-                    ),
+                    shape = RoundedCornerShape(4.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "颜色",
                         style = MaterialTheme.typography.labelMedium,
-                        color = InkSoft,
-                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FlowRow(
+                        maxItemsInEachRow = 4,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         StickerPalette.forEach { value ->
                             val selected = color == value
                             Box(
                                 modifier = Modifier
-                                    .size(29.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
                                     .background(value.paletteColor())
                                     .clickable { color = value },
@@ -166,8 +141,8 @@ fun NameColorDialog(
                                     Icon(
                                         Icons.Rounded.Check,
                                         contentDescription = null,
-                                        tint = White,
-                                        modifier = Modifier.size(17.dp),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
@@ -177,21 +152,19 @@ fun NameColorDialog(
             }
         },
         confirmButton = {
-            Button(
+            TextButton(
                 onClick = {
                     touched = true
-                    if (trimmed.isEmpty() || tooLong || duplicate) return@Button
+                    if (trimmed.isEmpty() || tooLong || duplicate) return@TextButton
                     onConfirm(trimmed, color)
                 },
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = White),
             ) {
                 Text(confirmLabel, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消", color = Muted)
+                Text("取消")
             }
         },
     )
@@ -208,28 +181,20 @@ fun ConfirmDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = Paper,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(DangerSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = Danger,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+            Icon(
+                Icons.Rounded.DeleteOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(28.dp),
+            )
         },
         title = {
             Text(
                 title,
-                style = MaterialTheme.typography.titleLarge,
-                color = Ink,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -238,32 +203,29 @@ fun ConfirmDeleteDialog(
             Text(
                 message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {
-            Button(
+            TextButton(
                 onClick = {
                     onConfirm()
                     onDismiss()
                 },
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = White),
             ) {
-                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+                Text(confirmLabel, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消", color = Muted)
+                Text("取消")
             }
         },
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterSheet(
     tags: List<Tag>,
@@ -278,61 +240,32 @@ fun FilterSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Paper,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetHandle() },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 18.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("筛选表情", style = MaterialTheme.typography.titleLarge, color = Ink)
-                    Text(
-                        "多个标签需同时匹配",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
-                    )
-                }
-                Surface(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    color = Sand,
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = "关闭",
-                            tint = InkSoft,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(22.dp))
-            Text("标签", style = MaterialTheme.typography.titleSmall, color = Ink)
+        SheetColumn {
+            SheetHeader(
+                title = "筛选表情",
+                subtitle = "多个标签需同时匹配",
+                onClose = onDismiss,
+            )
+            Spacer(Modifier.height(20.dp))
+            Text("标签", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(10.dp))
             if (tags.isEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Sand,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.Label, contentDescription = null, tint = Muted)
+                        Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(10.dp))
-                        Text("还没有标签，可在「标签」页创建", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        Text("还没有标签，可在「标签」页创建", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             } else {
@@ -349,62 +282,53 @@ fun FilterSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Sand.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(CoralSoft),
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("GIF", color = CoralDeep, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("GIF", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("只看动图", style = MaterialTheme.typography.titleSmall, color = Ink)
-                        Text("仅显示 GIF 表情", style = MaterialTheme.typography.bodySmall, color = Muted)
+                        Text("只看动图", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text("仅显示 GIF 表情", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(
                         checked = gifOnly,
                         onCheckedChange = onGifOnlyChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = White,
-                            checkedTrackColor = Coral,
-                            uncheckedThumbColor = White,
-                            uncheckedTrackColor = Line,
-                            uncheckedBorderColor = Color.Transparent,
-                        ),
                     )
                 }
             }
             Spacer(Modifier.height(24.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
                     onClick = onReset,
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp),
+                        .height(48.dp),
                 ) {
-                    Text("重置筛选", color = InkSoft)
+                    Text("重置筛选")
                 }
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier
                         .weight(1.35f)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(15.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = White),
+                        .height(48.dp),
                 ) {
-                    Text("完成", fontWeight = FontWeight.SemiBold)
+                    Text("完成")
                 }
             }
         }
@@ -419,7 +343,6 @@ fun TagFilterChip(tag: Tag, selected: Boolean, onClick: () -> Unit) {
         label = {
             Text(
                 tag.name,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
             )
         },
@@ -431,25 +354,19 @@ fun TagFilterChip(tag: Tag, selected: Boolean, onClick: () -> Unit) {
                     .background(tag.color.paletteColor()),
             )
         },
-        shape = RoundedCornerShape(12.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = White,
-            labelColor = InkSoft,
-            selectedContainerColor = CoralSoft,
-            selectedLabelColor = CoralDeep,
-            iconColor = Muted,
-            selectedLeadingIconColor = Coral,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = Line,
-            selectedBorderColor = Coral.copy(alpha = 0.5f),
-        ),
+        trailingIcon = if (selected) {
+            {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else null,
+        shape = RoundedCornerShape(8.dp),
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryPickerSheet(
     categories: List<Category>,
@@ -462,31 +379,22 @@ fun CategoryPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Paper,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetHandle() },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 16.dp),
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 6.dp)) {
-                Text("移动到分类", style = MaterialTheme.typography.titleLarge, color = Ink)
-                Text("选择新的归档位置", style = MaterialTheme.typography.bodySmall, color = Muted)
-            }
+        SheetColumn(compact = true) {
+            SheetHeader(title = "移动到分类", subtitle = "选择新的归档位置", onClose = onDismiss)
             Spacer(Modifier.height(16.dp))
             Column(
                 modifier = Modifier
                     .heightIn(max = 430.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 CategoryPickRow(
                     label = "未分类",
-                    color = Color(0xFFB9AAA0),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     selected = showCurrentSelection && selectedCategoryId == null,
                     onClick = { onPick(null) },
                 )
@@ -503,8 +411,8 @@ fun CategoryPickerSheet(
             Text(
                 "分类可在「分类」页中创建和管理",
                 style = MaterialTheme.typography.bodySmall,
-                color = Muted,
-                modifier = Modifier.padding(horizontal = 6.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
     }
@@ -517,26 +425,26 @@ private fun CategoryPickRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(17.dp),
-        color = if (selected) CoralSoft.copy(alpha = 0.7f) else Sand.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, if (selected) Coral.copy(alpha = 0.35f) else Color.Transparent),
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(color.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (label == "未分类") {
-                    Icon(Icons.Rounded.FolderOff, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.FolderOff, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
                 } else {
                     Box(
                         modifier = Modifier
@@ -550,27 +458,23 @@ private fun CategoryPickRow(
             Text(
                 label,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-                color = Ink,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Coral),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = White, modifier = Modifier.size(16.dp))
-                }
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagPickerSheet(
     tags: List<Tag>,
@@ -587,37 +491,30 @@ fun TagPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Paper,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { SheetHandle() },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 16.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = Ink)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
-            Spacer(Modifier.height(18.dp))
+        SheetColumn {
+            SheetHeader(title = title, subtitle = subtitle, onClose = onDismiss)
+            Spacer(Modifier.height(16.dp))
             if (tags.isEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Sand,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
+                        modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(Icons.Rounded.Sell, contentDescription = null, tint = Muted, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Rounded.Sell, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
                         Spacer(Modifier.height(8.dp))
-                        Text("还没有标签", style = MaterialTheme.typography.titleSmall, color = Ink)
+                        Text("还没有标签", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         Text(
                             "先到「标签」页创建标签",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Muted,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -640,14 +537,14 @@ fun TagPickerSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(22.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (selected.isNotEmpty()) {
                     TextButton(
                         onClick = { selected = emptySet() },
-                        modifier = Modifier.height(50.dp),
+                        modifier = Modifier.height(48.dp),
                     ) {
-                        Text("清空", color = Muted)
+                        Text("清空")
                     }
                 }
                 Button(
@@ -657,14 +554,11 @@ fun TagPickerSheet(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(15.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = White),
+                        .height(48.dp),
                     enabled = tags.isNotEmpty() && (allowEmpty || selected.isNotEmpty()),
                 ) {
                     Text(
                         if (selected.isEmpty()) confirmLabel else "$confirmLabel · ${selected.size}",
-                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -673,7 +567,7 @@ fun TagPickerSheet(
                 Text(
                     if (allowEmpty) "不选择任何标签可直接保存为空" else "至少选择一个要添加的标签",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
@@ -684,35 +578,29 @@ fun TagPickerSheet(
 
 @Composable
 private fun TagPickChip(tag: Tag, selected: Boolean, onClick: () -> Unit) {
-    Surface(
+    FilterChip(
+        selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(13.dp),
-        color = if (selected) CoralSoft else White,
-        border = BorderStroke(1.dp, if (selected) Coral.copy(alpha = 0.45f) else Line),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        label = { Text(tag.name) },
+        leadingIcon = {
             Box(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
                     .background(tag.color.paletteColor()),
             )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                tag.name,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) CoralDeep else InkSoft,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            )
-            if (selected) {
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = Coral, modifier = Modifier.size(16.dp))
+        },
+        trailingIcon = if (selected) {
+            {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
             }
-        }
-    }
+        } else null,
+        shape = RoundedCornerShape(8.dp),
+    )
 }
 
 @Composable
@@ -720,8 +608,41 @@ private fun SheetHandle() {
     Box(
         modifier = Modifier
             .padding(top = 10.dp, bottom = 12.dp)
-            .size(width = 42.dp, height = 5.dp)
+            .size(width = 32.dp, height = 4.dp)
             .clip(CircleShape)
-            .background(Line),
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
     )
+}
+
+@Composable
+private fun SheetColumn(compact: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = if (compact) 16.dp else 24.dp)
+            .padding(bottom = 20.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun SheetHeader(title: String, subtitle: String, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+            Icon(
+                Icons.Rounded.Close,
+                contentDescription = "关闭",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
 }

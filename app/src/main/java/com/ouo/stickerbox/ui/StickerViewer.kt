@@ -25,19 +25,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,11 +60,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.request.ImageRequest
 import com.ouo.stickerbox.data.Category
 import com.ouo.stickerbox.data.Sticker
@@ -69,16 +71,19 @@ import com.ouo.stickerbox.ui.components.CategoryPickerSheet
 import com.ouo.stickerbox.ui.components.ConfirmDeleteDialog
 import com.ouo.stickerbox.ui.components.PausableGifImage
 import com.ouo.stickerbox.ui.components.TagPickerSheet
+import com.ouo.stickerbox.ui.theme.DarkOnSecondaryContainer
+import com.ouo.stickerbox.ui.theme.DarkPrimary
+import com.ouo.stickerbox.ui.theme.DarkSecondaryContainer
 import com.ouo.stickerbox.ui.theme.ViewerBackground
 import com.ouo.stickerbox.ui.theme.ViewerMuted
 import com.ouo.stickerbox.ui.theme.ViewerPanel
-import com.ouo.stickerbox.ui.theme.White
 import com.ouo.stickerbox.ui.theme.paletteColor
 import com.ouo.stickerbox.util.formatDate
 import com.ouo.stickerbox.util.formatMimeLabel
 import com.ouo.stickerbox.util.formatSize
 import java.io.File
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StickerViewer(
     sticker: Sticker,
@@ -125,73 +130,54 @@ fun StickerViewer(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    onClick = onClose,
-                    shape = CircleShape,
-                    color = White.copy(alpha = 0.10f),
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Rounded.ArrowBack,
-                            contentDescription = "返回",
-                            tint = White,
-                            modifier = Modifier.size(21.dp),
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            "表情预览",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                        )
+                        Text(
+                            if (sticker.isGif) "GIF 动图 · 双指缩放" else "静态图片 · 双指缩放",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ViewerMuted,
                         )
                     }
-                }
-                Spacer(Modifier.width(13.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "表情预览",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = White,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        if (sticker.isGif) "GIF 动图 · 双指缩放" else "静态图片 · 双指缩放",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ViewerMuted,
-                    )
-                }
-                Surface(
-                    onClick = onSaveToGallery,
-                    shape = CircleShape,
-                    color = White.copy(alpha = 0.10f),
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                },
+                navigationIcon = {
+                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "返回",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onSaveToGallery, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Rounded.SaveAlt,
                             contentDescription = "保存到相册",
-                            tint = White,
-                            modifier = Modifier.size(21.dp),
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
-                }
-                Spacer(Modifier.width(9.dp))
-                Surface(
-                    onClick = { showDeleteConfirm = true },
-                    shape = CircleShape,
-                    color = Color(0xFF351D1B),
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    IconButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
                             contentDescription = "删除",
                             tint = Color(0xFFFF8C7A),
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
-                }
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = ViewerBackground,
+                    scrolledContainerColor = ViewerBackground,
+                ),
+            )
 
             Box(
                 modifier = Modifier
@@ -239,15 +225,14 @@ fun StickerViewer(
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = 18.dp, top = 6.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = White.copy(alpha = 0.12f),
+                            .padding(start = 16.dp, top = 6.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.White.copy(alpha = 0.12f),
                     ) {
                         Text(
                             "GIF",
-                            color = White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
@@ -257,13 +242,13 @@ fun StickerViewer(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 10.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = White.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White.copy(alpha = 0.10f),
                     ) {
                         Text(
                             "双击还原",
                             color = ViewerMuted,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
@@ -329,60 +314,51 @@ private fun DetailPanel(
         Column(
             modifier = Modifier
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp)
-                .padding(top = 18.dp, bottom = 16.dp),
+                .padding(horizontal = 24.dp)
+                .padding(top = 20.dp, bottom = 16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("分类", color = ViewerMuted, style = MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.height(5.dp))
-                    Surface(
+                    Text("分类", color = ViewerMuted, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(6.dp))
+                    FilledTonalButton(
                         onClick = onCategoryClick,
-                        shape = RoundedCornerShape(11.dp),
-                        color = White.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, White.copy(alpha = 0.10f)),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = DarkSecondaryContainer,
+                            contentColor = DarkOnSecondaryContainer,
+                        ),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        categoryColor ?: ViewerMuted,
-                                    ),
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                sticker.categoryName ?: "未分类",
-                                color = White,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.width(3.dp))
-                            Icon(
-                                Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = ViewerMuted,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(categoryColor ?: ViewerMuted),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            sticker.categoryName ?: "未分类",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(16.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("添加于", color = ViewerMuted, style = MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.height(7.dp))
+                    Text("添加于", color = ViewerMuted, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         formatDate(sticker.createdAt),
-                        color = White.copy(alpha = 0.9f),
-                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 }
             }
@@ -392,38 +368,39 @@ private fun DetailPanel(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("标签", color = ViewerMuted, style = MaterialTheme.typography.labelSmall)
+                Text("标签", color = ViewerMuted, style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.weight(1f))
                 TextButton(
                     onClick = onTagsClick,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = DarkPrimary),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color(0xFFFFA88F), modifier = Modifier.size(14.dp))
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("编辑", color = Color(0xFFFFA88F), style = MaterialTheme.typography.labelMedium)
+                    Text("编辑", style = MaterialTheme.typography.labelMedium)
                 }
             }
             if (sticker.tags.isEmpty()) {
                 Text(
                     "还没有标签，点「编辑」添加",
                     color = ViewerMuted,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             } else {
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(top = 4.dp),
                 ) {
                     sticker.tags.forEach { tag ->
                         Surface(
-                            shape = RoundedCornerShape(9.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = tag.color.paletteColor().copy(alpha = 0.20f),
                             border = BorderStroke(1.dp, tag.color.paletteColor().copy(alpha = 0.35f)),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
@@ -432,12 +409,11 @@ private fun DetailPanel(
                                         .clip(CircleShape)
                                         .background(tag.color.paletteColor()),
                                 )
-                                Spacer(Modifier.width(5.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(
                                     tag.name,
-                                    color = White.copy(alpha = 0.9f),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    style = MaterialTheme.typography.labelLarge,
                                 )
                             }
                         }
@@ -450,12 +426,12 @@ private fun DetailPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(White.copy(alpha = 0.07f)),
+                    .background(Color.White.copy(alpha = 0.08f)),
             )
             Spacer(Modifier.height(13.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Image, contentDescription = null, tint = ViewerMuted, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(7.dp))
+                Icon(Icons.Rounded.Image, contentDescription = null, tint = ViewerMuted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     listOf(
                         formatMimeLabel(sticker.mimeType),
@@ -463,7 +439,7 @@ private fun DetailPanel(
                         formatSize(context, sticker.sizeBytes),
                     ).joinToString("  ·  "),
                     color = ViewerMuted,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                 )
             }
         }

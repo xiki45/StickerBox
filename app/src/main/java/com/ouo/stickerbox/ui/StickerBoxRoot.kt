@@ -21,10 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -41,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -55,10 +55,7 @@ import com.ouo.stickerbox.ui.components.ConfirmDeleteDialog
 import com.ouo.stickerbox.ui.components.ImportProgressCard
 import com.ouo.stickerbox.ui.components.SelectionActionBar
 import com.ouo.stickerbox.ui.components.TagPickerSheet
-import com.ouo.stickerbox.ui.theme.Coral
-import com.ouo.stickerbox.ui.theme.Danger
-import com.ouo.stickerbox.ui.theme.Ink
-import com.ouo.stickerbox.ui.theme.White
+import com.ouo.stickerbox.ui.theme.LocalStickerBoxDarkTheme
 
 @Composable
 fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
@@ -67,6 +64,7 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
     val rootView = LocalView.current
     val context = LocalContext.current
     val viewerVisible = state.viewerSticker != null
+    val darkTheme = LocalStickerBoxDarkTheme.current
     var showBatchCategorySheet by remember { mutableStateOf(false) }
     var showBatchTagSheet by remember { mutableStateOf(false) }
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
@@ -98,17 +96,20 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
         }
     }
 
-    DisposableEffect(viewerVisible, rootView) {
+    // 系统栏图标外观只在此处计算：预览页固定深色背景使用浅色图标，
+    // 其余页面跟随主题明暗，避免与 Theme 的 SideEffect 互相覆盖。
+    DisposableEffect(viewerVisible, darkTheme, rootView) {
         val window = (rootView.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, rootView) }
         val previousStatusBarsLight = controller?.isAppearanceLightStatusBars
         val previousNavBarsLight = controller?.isAppearanceLightNavigationBars
-        controller?.isAppearanceLightStatusBars = !viewerVisible
-        controller?.isAppearanceLightNavigationBars = !viewerVisible
+        val useDarkIcons = !viewerVisible && !darkTheme
+        controller?.isAppearanceLightStatusBars = useDarkIcons
+        controller?.isAppearanceLightNavigationBars = useDarkIcons
         onDispose {
             if (controller != null) {
-                controller.isAppearanceLightStatusBars = previousStatusBarsLight ?: true
-                controller.isAppearanceLightNavigationBars = previousNavBarsLight ?: true
+                controller.isAppearanceLightStatusBars = previousStatusBarsLight ?: useDarkIcons
+                controller.isAppearanceLightNavigationBars = previousNavBarsLight ?: useDarkIcons
             }
         }
     }
@@ -164,7 +165,7 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (state.viewerSticker == null) {
@@ -195,19 +196,12 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
                 ) {
                     ExtendedFloatingActionButton(
                         onClick = openPicker,
-                        containerColor = Coral,
-                        contentColor = White,
-                        shape = RoundedCornerShape(18.dp),
-                        elevation = FloatingActionButtonDefaults.elevation(
-                            defaultElevation = 9.dp,
-                            pressedElevation = 4.dp,
-                        ),
+                        shape = RoundedCornerShape(16.dp),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null)
                         Text(
                             "导入",
                             modifier = Modifier.padding(start = 6.dp),
-                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
@@ -325,10 +319,13 @@ fun StickerBoxRoot(viewModel: StickerViewModel = viewModel()) {
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                containerColor = if (state.message?.isError == true) Danger else Ink,
-                contentColor = White,
-                actionColor = White,
-                shape = RoundedCornerShape(16.dp),
+                containerColor = if (state.message?.isError == true) MaterialTheme.colorScheme.error
+                else SnackbarDefaults.color,
+                contentColor = if (state.message?.isError == true) MaterialTheme.colorScheme.onError
+                else SnackbarDefaults.contentColor,
+                actionColor = if (state.message?.isError == true) MaterialTheme.colorScheme.onError
+                else SnackbarDefaults.actionContentColor,
+                shape = RoundedCornerShape(4.dp),
             )
         }
     }

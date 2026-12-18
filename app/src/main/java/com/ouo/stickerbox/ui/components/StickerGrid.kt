@@ -5,13 +5,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,12 +22,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,13 +52,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,19 +69,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.ouo.stickerbox.data.Category
 import com.ouo.stickerbox.data.Sticker
-import com.ouo.stickerbox.ui.theme.Coral
-import com.ouo.stickerbox.ui.theme.CoralDeep
-import com.ouo.stickerbox.ui.theme.CoralSoft
-import com.ouo.stickerbox.ui.theme.Ink
-import com.ouo.stickerbox.ui.theme.InkSoft
-import com.ouo.stickerbox.ui.theme.Line
-import com.ouo.stickerbox.ui.theme.Muted
-import com.ouo.stickerbox.ui.theme.Paper
-import com.ouo.stickerbox.ui.theme.Sand
-import com.ouo.stickerbox.ui.theme.White
 import com.ouo.stickerbox.ui.theme.paletteColor
 import java.io.File
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -95,12 +85,13 @@ fun StickerCard(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
     val borderColor by animateColorAsState(
-        targetValue = if (selected) Coral else Line,
+        targetValue = if (selected) scheme.primary else scheme.outlineVariant,
         label = "stickerBorder",
     )
     val overlayColor by animateColorAsState(
-        targetValue = if (selected) Coral.copy(alpha = 0.08f) else Color.Transparent,
+        targetValue = if (selected) scheme.primary.copy(alpha = 0.08f) else Color.Transparent,
         label = "stickerOverlay",
     )
 
@@ -108,16 +99,16 @@ fun StickerCard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f),
-        shape = RoundedCornerShape(20.dp),
-        color = Paper,
+        shape = RoundedCornerShape(16.dp),
+        color = scheme.surfaceContainerLowest,
         border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
-        shadowElevation = if (selected) 4.dp else 1.dp,
+        shadowElevation = if (selected) 3.dp else 0.dp,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(4.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -152,14 +143,13 @@ fun StickerCard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(7.dp),
-                    shape = RoundedCornerShape(7.dp),
-                    color = Ink.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(6.dp),
+                    color = scheme.inverseSurface.copy(alpha = 0.82f),
                 ) {
                     Text(
                         text = "GIF",
-                        color = White,
+                        color = scheme.inverseOnSurface,
                         fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                     )
                 }
@@ -230,13 +220,14 @@ fun PausableGifImage(
 
 @Composable
 private fun CheckerPattern(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val a = scheme.surfaceContainerLow
+    val b = scheme.surfaceContainerLowest
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .drawBehind {
                 val tile = 9.dp.toPx()
-                val a = Color(0xFFFCF6F1)
-                val b = Color(0xFFFFFDFB)
                 drawRect(b)
                 var y = 0f
                 var row = 0
@@ -260,41 +251,43 @@ private fun CheckerPattern(modifier: Modifier = Modifier) {
     )
 }
 
+/** M3 搜索栏：surfaceContainerHighest 容器，56dp 高，胶囊圆角。 */
 @Composable
 fun SearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.height(50.dp),
-        shape = RoundedCornerShape(17.dp),
-        color = White,
-        border = BorderStroke(1.dp, Line),
+        modifier = modifier.height(56.dp),
+        shape = CircleShape,
+        color = scheme.surfaceContainerHighest,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(9.dp))
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
-                cursorBrush = SolidColor(Coral),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+                cursorBrush = SolidColor(scheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 decorationBox = { innerTextField ->
                     Box {
                         if (query.isEmpty()) {
                             Text(
                                 "搜索标签或分类",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Muted,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = scheme.onSurfaceVariant,
                             )
                         }
                         innerTextField()
@@ -302,19 +295,15 @@ fun SearchBar(
                 },
             )
             if (query.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Sand)
-                        .clickableNoRipple { onQueryChange("") },
-                    contentAlignment = Alignment.Center,
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = "清空搜索",
-                        tint = Muted,
-                        modifier = Modifier.size(15.dp),
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -322,41 +311,36 @@ fun SearchBar(
     }
 }
 
+/** M3 带角标筛选按钮：固定 48dp 触控区，角标不挤压图标。 */
 @Composable
 fun FilterButton(activeCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    IconButton(
         onClick = onClick,
-        modifier = modifier.height(50.dp),
-        shape = RoundedCornerShape(17.dp),
-        color = if (activeCount > 0) CoralSoft else White,
-        border = BorderStroke(1.dp, if (activeCount > 0) Coral.copy(alpha = 0.4f) else Line),
+        modifier = modifier.size(48.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        BadgedBox(
+            badge = {
+                if (activeCount > 0) {
+                    Badge(
+                        containerColor = scheme.primary,
+                        contentColor = scheme.onPrimary,
+                    ) {
+                        Text("$activeCount")
+                    }
+                }
+            },
         ) {
             Icon(
                 Icons.Rounded.Tune,
                 contentDescription = "筛选",
-                tint = if (activeCount > 0) CoralDeep else InkSoft,
-                modifier = Modifier.size(20.dp),
+                tint = if (activeCount > 0) scheme.primary else scheme.onSurfaceVariant,
             )
-            if (activeCount > 0) {
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(19.dp)
-                        .clip(CircleShape)
-                        .background(Coral),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("$activeCount", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
         }
     }
 }
 
+/** M3 FilterChip：选中状态为 secondaryContainer + 对勾。 */
 @Composable
 fun CategoryFilterChip(
     label: String,
@@ -366,81 +350,97 @@ fun CategoryFilterChip(
     modifier: Modifier = Modifier,
     isAll: Boolean = false,
 ) {
-    Surface(
+    FilterChip(
+        selected = selected,
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
-        color = if (selected) Ink else White,
-        border = BorderStroke(1.dp, if (selected) Ink else Line),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        label = {
+            Text(
+                label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingIcon = {
             if (isAll) {
                 Icon(
-                    Icons.Rounded.GridView,
+                    Icons.AutoMirrored.Rounded.List,
                     contentDescription = null,
-                    tint = if (selected) White else Coral,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
                 )
-                Spacer(Modifier.width(6.dp))
             } else if (color != null) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (selected) White else color),
+                        .background(color),
                 )
-                Spacer(Modifier.width(7.dp))
             } else {
                 Icon(
                     Icons.Rounded.Folder,
                     contentDescription = null,
-                    tint = if (selected) White else Muted,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
                 )
-                Spacer(Modifier.width(5.dp))
             }
+        },
+        trailingIcon = if (selected) {
+            {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+            }
+        } else null,
+        shape = RoundedCornerShape(8.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = Color.Transparent,
+        ),
+    )
+}
+
+/** 已生效的标签筛选：M3 InputChip，整枚芯片可点击移除。 */
+@Composable
+fun ActiveTagChip(name: String, color: Color, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    InputChip(
+        selected = true,
+        onClick = onRemove,
+        modifier = modifier,
+        label = {
             Text(
-                label,
-                color = if (selected) White else InkSoft,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                name,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-}
-
-@Composable
-fun ActiveTagChip(name: String, color: Color, onRemove: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(11.dp),
-        color = color.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.25f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 9.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.width(5.dp))
-            Text(name, color = InkSoft, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.width(2.dp))
+        },
+        leadingIcon = {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        },
+        trailingIcon = {
             Icon(
                 Icons.Rounded.Close,
                 contentDescription = "移除标签筛选",
-                tint = Muted,
-                modifier = Modifier
-                    .size(15.dp)
-                    .clickableNoRipple(onClick = onRemove)
-                    .padding(1.dp),
+                modifier = Modifier.size(FilterChipDefaults.IconSize),
             )
-        }
-    }
+        },
+        shape = RoundedCornerShape(8.dp),
+    )
 }
 
 @Composable
@@ -451,8 +451,8 @@ fun CategoryMosaic(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(17.dp))
-            .background(category.color.paletteColor().copy(alpha = 0.10f)),
+            .clip(RoundedCornerShape(12.dp))
+            .background(category.color.paletteColor().copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center,
     ) {
         if (stickers.isEmpty()) {
@@ -505,7 +505,7 @@ private fun MosaicImage(sticker: Sticker, modifier: Modifier = Modifier) {
         modifier = modifier
             .padding(1.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(Sand),
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
         play = false,
     )
 }
@@ -514,25 +514,14 @@ private fun MosaicImage(sticker: Sticker, modifier: Modifier = Modifier) {
 fun CountBadge(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(9.dp),
-        color = Sand,
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
         Text(
             text,
-            color = InkSoft,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
-}
-
-@Composable
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
-    val interactionSource = remember { MutableInteractionSource() }
-    return clickable(
-        interactionSource = interactionSource,
-        indication = null,
-        onClick = onClick,
-    )
 }
